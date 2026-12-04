@@ -1,5 +1,21 @@
 # Backend configuration
 
+## Database
+
+Set DATABASE_URL in ackend/.env before running Prisma or starting the backend. Example:
+
+`env
+DATABASE_URL="sqlserver://HOST:1433;database=DB_NAME;user=DB_USER;password=DB_PASSWORD;encrypt=true;trustServerCertificate=true"
+`
+
+After configuring the database, run:
+
+`powershell
+npx prisma validate --schema prisma/schema.prisma
+npx prisma generate --schema prisma/schema.prisma
+`
+
+
 ## Encrypted admin AI settings
 
 The admin Settings page stores its AI provider, model, API key, and prompt in
@@ -15,9 +31,29 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
 Keep this key private and stable. If it is lost or changed, the backend cannot
-decrypt the existing settings file. The current backend does not yet call
-OpenAI or Gemini, so saving credentials here does not validate the key or apply
-it to AI generation.
+decrypt the existing settings file.
+
+## AI learning path configuration
+
+The backend calls Gemini or OpenAI-compatible providers when generating a
+personalized learning path.
+
+- `AI_PROVIDER`: default provider when no admin setting is saved (`gemini` or `openai`).
+- `GEMINI_API_KEY`, `GEMINI_MODEL`: used for Gemini.
+- `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL`: used for OpenAI-compatible providers.
+- Admin Settings (`provider/model/apiKey/prompt`) take priority when saved; environment variables are fallback.
+
+The prompt saved in Admin Settings is used as the instruction part of the
+learning-path prompt, while backend still appends required learning context and
+JSON output rules.
+
+## Admin backup/restore
+
+Set BACKUP_DIR in ackend/.env to a directory containing SQL Server backup files.
+The admin backup API only lists/accepts files inside that directory and whitelists
+.bak/.sql names. Current implementation provides Admin-only routes and UI scaffold;
+it does **not** automatically execute SQL Server BACKUP DATABASE / RESTORE DATABASE ... WITH REPLACE.
+Run restore only on a test database and verify backups before use.
 
 ## Lesson publishing status
 

@@ -1,88 +1,84 @@
 "use client";
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { BarChart3, CheckCircle2, ClipboardList, Clock3, Eye, EyeOff, RefreshCw } from 'lucide-react';
+import {
+  Activity,
+  ArrowUpRight,
+  Award,
+  BookOpen,
+  CheckCircle2,
+  Clock3,
+  ListChecks,
+  RefreshCw,
+  Sparkles,
+  Target,
+  TrendingUp,
+} from 'lucide-react';
 
-interface LearningResult {
-  attemptId: number;
-  title: string;
-  type: string;
-  courseName: string;
-  chapterName: string;
-  lessonName: string;
-  startTime: string;
-  endTime: string | null;
-  score: number | null;
+type QuizAttempt = {
+  id: number;
+  quizTitle: string;
+  score: number;
   maxScore: number;
-  percentage: number | null;
-  passed: boolean | null;
-  gradingStatus: string | null;
-}
-
-interface ResultData {
-  summary: {
-    attemptCount: number;
-    averagePercentage: number;
-    passedCount: number;
-    passRate: number;
-  };
-  results: LearningResult[];
-}
-
-interface QuizQuestionDetail {
-  question: string;
-  type: string | null;
-  points: number;
-  scoreEarned: number;
-  isCorrect: boolean;
-  selectedAnswer: string | boolean | null;
-  correctAnswers: string[];
-  options: {
-    content: string;
-    isCorrect: boolean;
-    isSelected: boolean;
-  }[];
-  explanation: string | null;
-}
-
-interface PracticeSubmissionDetail {
-  question: string;
-  codeSubmitted: string | null;
-  isCorrect: boolean;
-  scoreEarned: number;
-  points: number;
-}
-
-type QuizAttemptDetail = {
-  type: 'Quiz';
-  attemptId: number;
-  title: string;
-  totalScore: number;
-  instructorFeedback: string;
-  questions: QuizQuestionDetail[];
-} | {
-  type: 'Practice';
-  attemptId: number;
-  title: string;
-  totalScore: number;
-  maxScore: number;
-  instructorFeedback: string;
-  submissions: PracticeSubmissionDetail[];
+  percentage: number;
+  passed: boolean;
+  timeSpentSeconds: number;
+  submittedAt: string;
 };
 
-export default function StudentAnalyticsPage() {
+type ExerciseSubmission = {
+  id: number;
+  exerciseTitle: string;
+  score: number | null;
+  maxScore: number;
+  status: string;
+  timeSpentSeconds: number | null;
+  submittedAt: string;
+};
+
+type LearningLog = {
+  id: number;
+  date: string;
+  minutesSpent: number;
+  entityType: string;
+};
+
+type AnalyticsData = {
+  currentWeek?: number;
+  quizAttempts?: QuizAttempt[];
+  exerciseSubmissions?: ExerciseSubmission[];
+  learningLogs?: LearningLog[];
+  courseProgress?: Array<{ courseTitle: string; progressPercent: number }>;
+};
+
+type ChartPoint = {
+  weekLabel: string;
+  value: number;
+  correct: number;
+  incorrect: number;
+};
+
+const API_BASE_URL = 'http://localhost:5000/api/student';
+const getChartReferenceTime = () => Date.now();
+
+const formatDuration = (seconds: number) => {
+  const minutes = Math.floor(seconds / 60);
+  const remainingSeconds = seconds % 60;
+  return `${minutes} phút ${remainingSeconds} giây`;
+};
+
+const formatDateTime = (value: string) => new Date(value).toLocaleString('vi-VN');
+
+export default function AnalyticsPage() {
   const router = useRouter();
-  const [data, setData] = useState<ResultData | null>(null);
+  const [data, setData] = useState<AnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [detailAttemptId, setDetailAttemptId] = useState<number | null>(null);
-  const [attemptDetail, setAttemptDetail] = useState<QuizAttemptDetail | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
-  const [detailError, setDetailError] = useState('');
+  const [selectedMetric, setSelectedMetric] = useState<'time' | 'quiz' | 'exercise'>('time');
 
   useEffect(() => {
-    const fetchResults = async () => {
+    const fetchData = async () => {
       try {
         const token = localStorage.getItem('token');
         if (!token) {
@@ -90,308 +86,452 @@ export default function StudentAnalyticsPage() {
           return;
         }
 
-        const response = await fetch('http://localhost:5000/api/student/results', {
+        const response = await fetch(`${API_BASE_URL}/results`, {
           headers: { Authorization: `Bearer ${token}` }
         });
-        const payload = await response.json();
-
-        if (!response.ok || !payload.success) {
-          throw new Error(payload.message || 'Không thể tải kết quả học tập.');
+        const contentType = response.headers.get('content-type') || '';
+        if (!contentType.includes('application/json')) {
+          throw new Error('Máy chủ không trả về dữ liệu JSON. Vui lòng kiểm tra API backend.');
         }
 
-        setData(payload.data);
+        const result = await response.json();
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Không thể tải dữ liệu phân tích.');
+        }
+
+        const results = Array.isArray(result.data?.results) ? result.data.results : [];
+        const getTimeSpentSeconds = (item: {
+          startTime: string;
+          endTime: string | null;
+        }) => {
+          if (!item.endTime) return 0;
+          const start = new Date(item.startTime).getTime();
+          const end = new Date(item.endTime).getTime();
+          return Number.isFinite(start) && Number.isFinite(end)
+            ? Math.max(0, Math.round((end - start) / 1000))
+            : 0;
+        };
+
+        const quizAttempts: QuizAttempt[] = results
+          .filter((item: { type: string; percentage: number | null }) => item.type === 'Quiz' && item.percentage !== null)
+          .map((item: {
+            attemptId: number;
+            title: string;
+            startTime: string;
+            endTime: string | null;
+            score: number | null;
+            maxScore: number;
+            percentage: number;
+            passed: boolean | null;
+          }) => ({
+            id: item.attemptId,
+            quizTitle: item.title,
+            score: item.score ?? 0,
+            maxScore: item.maxScore,
+            percentage: item.percentage,
+            passed: item.passed === true,
+            timeSpentSeconds: getTimeSpentSeconds(item),
+            submittedAt: item.startTime,
+          }));
+
+        const exerciseSubmissions: ExerciseSubmission[] = results
+          .filter((item: { type: string }) => item.type === 'Practice')
+          .map((item: {
+            attemptId: number;
+            title: string;
+            startTime: string;
+            endTime: string | null;
+            score: number | null;
+            maxScore: number;
+            passed: boolean | null;
+          }) => ({
+            id: item.attemptId,
+            exerciseTitle: item.title,
+            score: item.score,
+            maxScore: item.maxScore,
+            status: item.passed === true ? 'passed' : item.passed === false ? 'failed' : 'pending',
+            timeSpentSeconds: getTimeSpentSeconds(item),
+            submittedAt: item.startTime,
+          }));
+
+        const learningLogs: LearningLog[] = results.map((item: {
+          attemptId: number;
+          type: string;
+          startTime: string;
+          endTime: string | null;
+        }) => ({
+          id: item.attemptId,
+          date: item.startTime,
+          minutesSpent: Math.round(getTimeSpentSeconds(item) / 60),
+          entityType: item.type === 'Quiz' ? 'Quiz' : 'Bài tập',
+        }));
+
+        setData({ quizAttempts, exerciseSubmissions, learningLogs, courseProgress: [] });
       } catch (fetchError) {
-        console.error('Lỗi tải kết quả học tập:', fetchError);
-        setError(fetchError instanceof Error ? fetchError.message : 'Không thể tải kết quả học tập.');
+        console.error('Lỗi tải dữ liệu phân tích:', fetchError);
+        setError(fetchError instanceof Error ? fetchError.message : 'Không thể tải dữ liệu phân tích.');
       } finally {
         setLoading(false);
       }
     };
 
-    void fetchResults();
+    void fetchData();
   }, [router]);
 
-  const toggleAttemptDetail = async (attemptId: number) => {
-    if (detailAttemptId === attemptId) {
-      setDetailAttemptId(null);
-      setAttemptDetail(null);
-      setDetailError('');
-      return;
-    }
+  const {
+    quizAttempts,
+    exerciseSubmissions,
+    learningLogs,
+    courseProgress,
+  } = useMemo(() => {
+    const safeData = data || {};
+    return {
+      quizAttempts: safeData.quizAttempts || [],
+      exerciseSubmissions: safeData.exerciseSubmissions || [],
+      learningLogs: safeData.learningLogs || [],
+      courseProgress: safeData.courseProgress || [],
+    };
+  }, [data]);
 
-    setDetailAttemptId(attemptId);
-    setAttemptDetail(null);
-    setDetailError('');
-    setDetailLoading(true);
+  const completedQuizzes = quizAttempts.length;
+  const passedQuizzes = quizAttempts.filter((attempt) => attempt.passed).length;
+  const quizAccuracy = completedQuizzes > 0
+    ? Math.round((quizAttempts.reduce((sum, attempt) => sum + (attempt.score || 0), 0)
+      / quizAttempts.reduce((sum, attempt) => sum + (attempt.maxScore || 0), 0)) * 100)
+    : 0;
+  const avgQuizScore = completedQuizzes > 0
+    ? Math.round(quizAttempts.reduce((sum, attempt) => sum + (attempt.percentage || 0), 0) / completedQuizzes)
+    : 0;
+  const avgQuizTime = completedQuizzes > 0
+    ? Math.round(quizAttempts.reduce((sum, attempt) => sum + (attempt.timeSpentSeconds || 0), 0) / completedQuizzes)
+    : 0;
+  const totalExerciseScore = exerciseSubmissions.reduce((sum, item) => sum + (item.score || 0), 0);
+  const totalExerciseMaxScore = exerciseSubmissions.reduce((sum, item) => sum + (item.maxScore || 0), 0);
+  const exerciseAccuracy = totalExerciseMaxScore > 0 ? Math.round((totalExerciseScore / totalExerciseMaxScore) * 100) : 0;
+  const exercisePassed = exerciseSubmissions.filter((item) => item.status === 'passed' || (item.score !== null && item.maxScore > 0 && item.score >= item.maxScore * 0.8)).length;
+  const totalLearningSeconds = learningLogs.reduce((sum, item) => sum + (item.minutesSpent || 0), 0) * 60;
+  const avgLearningMinutes = learningLogs.length > 0
+    ? Math.round(learningLogs.reduce((sum, item) => sum + (item.minutesSpent || 0), 0) / learningLogs.length)
+    : 0;
+  const avgExerciseTime = exerciseSubmissions.length > 0
+    ? Math.round(exerciseSubmissions.reduce((sum, item) => sum + (item.timeSpentSeconds || 0), 0) / exerciseSubmissions.length)
+    : 0;
+  const recentActivity = [...learningLogs]
+    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    .slice(0, 5);
 
-    try {
-      const token = localStorage.getItem('token');
-      if (!token) {
-        router.push('/login');
-        return;
+  const chartData = useMemo<ChartPoint[]>(() => {
+    const chartReferenceTime = getChartReferenceTime();
+    const weekCount = 8;
+    const weeks = Array.from({ length: weekCount }, (_, index) => {
+      const weekIndex = index + 1;
+      return {
+        weekLabel: `Tuần ${weekIndex}`,
+        startDate: new Date(chartReferenceTime - (weekCount - index) * 7 * 24 * 60 * 60 * 1000),
+        endDate: new Date(chartReferenceTime - (weekCount - index - 1) * 7 * 24 * 60 * 60 * 1000),
+      };
+    });
+
+    return weeks.map((week) => {
+      let value = 0;
+      let correct = 0;
+      let incorrect = 0;
+      const inWeek = (dateString: string) => {
+        const date = new Date(dateString);
+        return date >= week.startDate && date < week.endDate;
+      };
+
+      if (selectedMetric === 'time') {
+        value = learningLogs
+          .filter((log) => inWeek(log.date))
+          .reduce((sum, log) => sum + (log.minutesSpent || 0), 0);
+      } else if (selectedMetric === 'quiz') {
+        const attempts = quizAttempts.filter((attempt) => inWeek(attempt.submittedAt));
+        correct = attempts.filter((attempt) => attempt.passed).length;
+        incorrect = attempts.length - correct;
+        value = correct + incorrect;
+      } else {
+        const submissions = exerciseSubmissions.filter((submission) => inWeek(submission.submittedAt));
+        correct = submissions.filter((item) => item.status === 'passed' || (item.score !== null && item.maxScore > 0 && item.score >= item.maxScore * 0.8)).length;
+        incorrect = submissions.length - correct;
+        value = correct + incorrect;
       }
 
-      const response = await fetch(`http://localhost:5000/api/student/results/${attemptId}`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      const payload = await response.json();
+      return { weekLabel: week.weekLabel, value, correct, incorrect };
+    });
+  }, [exerciseSubmissions, learningLogs, quizAttempts, selectedMetric]);
 
-      if (!response.ok || !payload.success) {
-        throw new Error(payload.message || 'Không thể tải chi tiết kết quả.');
-      }
+  const maxChartValue = Math.max(...chartData.map((point) => point.value), 1);
+  const metricInfo = selectedMetric === 'time'
+    ? { label: 'phút học', empty: 'Chưa có dữ liệu thời gian học trong 8 tuần gần đây' }
+    : selectedMetric === 'quiz'
+      ? { label: 'lượt quiz', empty: 'Chưa có lượt làm quiz trong 8 tuần gần đây' }
+      : { label: 'bài tập đã nộp', empty: 'Chưa có bài tập được nộp trong 8 tuần gần đây' };
 
-      setAttemptDetail(payload.data);
-    } catch (fetchError) {
-      console.error('Lỗi tải chi tiết kết quả quiz:', fetchError);
-      setDetailError(fetchError instanceof Error ? fetchError.message : 'Không thể tải chi tiết kết quả.');
-    } finally {
-      setDetailLoading(false);
-    }
-  };
+  const metricTabs = [
+    { key: 'time' as const, label: 'Thời gian học', Icon: Clock3 },
+    { key: 'quiz' as const, label: 'Quiz', Icon: CheckCircle2 },
+    { key: 'exercise' as const, label: 'Bài tập', Icon: ListChecks },
+  ];
 
   if (loading) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center text-gray-500">
-        <span className="flex items-center gap-2 font-medium">
-          <RefreshCw className="h-4 w-4 animate-spin" /> Đang tải kết quả học tập...
+      <div className="flex min-h-[50vh] items-center justify-center">
+        <span className="flex items-center gap-2 text-sm text-[var(--color-secondary)]">
+          <RefreshCw size={16} strokeWidth={1.5} className="animate-spin" aria-hidden="true" />
+          Đang tải dữ liệu phân tích
         </span>
       </div>
     );
   }
 
-  if (error) {
-    return <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-700">{error}</div>;
-  }
-
-  const summary = data?.summary;
-  const results = data?.results || [];
-  const summaryCards = [
-    { label: 'Lượt làm bài', value: summary?.attemptCount ?? 0, icon: ClipboardList, color: 'text-blue-600 bg-blue-50' },
-    { label: 'Điểm trung bình', value: `${summary?.averagePercentage ?? 0}%`, icon: BarChart3, color: 'text-violet-600 bg-violet-50' },
-    { label: 'Bài đạt', value: summary?.passedCount ?? 0, icon: CheckCircle2, color: 'text-emerald-600 bg-emerald-50' },
-    { label: 'Tỷ lệ đạt', value: `${summary?.passRate ?? 0}%`, icon: Clock3, color: 'text-amber-600 bg-amber-50' }
-  ];
-
   return (
     <div className="mx-auto max-w-6xl pb-12">
-      <header className="mb-8">
-        <p className="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-blue-600">Tiến độ học tập</p>
-        <h1 className="text-3xl font-extrabold tracking-tight text-gray-900">Kết quả &amp; Phân tích</h1>
-        <p className="mt-2 text-sm leading-6 text-gray-500">
-          Tổng hợp điểm và lịch sử các bài kiểm tra, bài tập đã nộp của bạn.
+      <div className="mb-8">
+        <p className="text-xs text-[var(--color-muted)]">Dữ liệu học tập thực tế</p>
+        <h1 className="mt-2 text-2xl font-medium text-[var(--color-ink)]">Phân tích tiến độ học tập</h1>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-[var(--color-secondary)]">
+          Theo dõi thời gian học, kết quả quiz và bài tập để điều chỉnh nhịp học phù hợp.
         </p>
-      </header>
+      </div>
 
-      <section aria-label="Tổng quan kết quả học tập" className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {summaryCards.map((card) => {
-          const Icon = card.icon;
-          return (
-            <div key={card.label} className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-              <div className="flex items-center justify-between">
-                <p className="text-sm font-medium text-gray-500">{card.label}</p>
-                <span className={`flex h-10 w-10 items-center justify-center rounded-xl ${card.color}`}>
-                  <Icon className="h-5 w-5" />
-                </span>
-              </div>
-              <p className="mt-4 text-2xl font-extrabold text-gray-900">{card.value}</p>
-            </div>
-          );
-        })}
-      </section>
+      {error && (
+        <div role="alert" className="mb-6 rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] p-4 text-sm text-[var(--color-secondary)]">{error}</div>
+      )}
 
-      <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-        <div className="border-b border-gray-100 px-5 py-4 sm:px-6">
-          <h2 className="font-bold text-gray-900">Lịch sử làm bài</h2>
-          <p className="mt-1 text-xs text-gray-500">Kết quả được tải từ các lượt làm đã lưu trong hệ thống.</p>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-4 sm:p-5">
+          <Clock3 size={16} strokeWidth={1.5} className="text-[var(--color-cyan)]" aria-hidden="true" />
+          <p className="mt-3 text-xl font-medium tabular-nums text-[var(--color-ink)] sm:text-2xl">{Math.round(totalLearningSeconds / 3600)}h</p>
+          <p className="mt-1 text-xs text-[var(--color-secondary)]">Tổng thời gian học</p>
+        </div>
+        <div className="rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-4 sm:p-5">
+          <CheckCircle2 size={16} strokeWidth={1.5} className="text-[var(--color-violet)]" aria-hidden="true" />
+          <p className="mt-3 text-xl font-medium tabular-nums text-[var(--color-ink)] sm:text-2xl">{passedQuizzes}/{completedQuizzes}</p>
+          <p className="mt-1 text-xs text-[var(--color-secondary)]">Quiz đạt</p>
+        </div>
+        <div className="rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-4 sm:p-5">
+          <Target size={16} strokeWidth={1.5} className="text-[var(--color-success)]" aria-hidden="true" />
+          <p className="mt-3 text-xl font-medium tabular-nums text-[var(--color-ink)] sm:text-2xl">{quizAccuracy}%</p>
+          <p className="mt-1 text-xs text-[var(--color-secondary)]">Độ chính xác quiz</p>
+        </div>
+        <div className="rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-4 sm:p-5">
+            <ListChecks size={16} strokeWidth={1.5} className="text-[var(--color-cyan)]" aria-hidden="true" />
+          <p className="mt-3 text-xl font-medium tabular-nums text-[var(--color-ink)] sm:text-2xl">{exercisePassed}/{exerciseSubmissions.length}</p>
+          <p className="mt-1 text-xs text-[var(--color-secondary)]">Bài tập đạt</p>
+        </div>
+      </div>
+
+      <section className="mt-6 rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-5 sm:p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-base font-medium text-[var(--color-ink)]">Xu hướng 8 tuần gần đây</h2>
+            <p className="mt-1 text-xs text-[var(--color-secondary)]">Đếm theo ngày nộp bài và ngày ghi nhận học tập</p>
+          </div>
+          <div className="inline-flex flex-wrap gap-1 rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface-hover)] p-1">
+            {metricTabs.map(({ key, label, Icon }) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setSelectedMetric(key)}
+                className={`inline-flex items-center gap-2 rounded-[var(--radius-control)] px-3 py-2 text-xs transition-colors ${
+                  selectedMetric === key
+                    ? 'bg-[var(--color-surface)] text-[var(--color-accent)]'
+                    : 'text-[var(--color-secondary)] hover:text-[var(--color-ink)]'
+                }`}
+              >
+                <Icon size={16} strokeWidth={1.5} aria-hidden="true" />
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        {results.length === 0 ? (
-          <div className="px-6 py-14 text-center">
-            <ClipboardList className="mx-auto mb-4 h-10 w-10 text-gray-300" />
-            <h3 className="mb-2 font-bold text-gray-800">Chưa có kết quả nào</h3>
-            <p className="text-sm text-gray-500">Các bài đã nộp sẽ xuất hiện tại đây.</p>
-          </div>
+        {chartData.every((point) => point.value === 0) ? (
+          <p className="mt-6 rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface-hover)] px-4 py-10 text-center text-sm text-[var(--color-secondary)]">
+            {metricInfo.empty}
+          </p>
         ) : (
           <>
-            <div className="hidden grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_100px_110px_145px] gap-4 bg-gray-50 px-6 py-3 text-xs font-bold uppercase tracking-wide text-gray-500 md:grid">
-              <span>Bài làm</span>
-              <span>Khóa học</span>
-              <span>Điểm</span>
-              <span>Kết quả</span>
-              <span>Thời gian</span>
-            </div>
-            <div className="divide-y divide-gray-100">
-              {results.map((result) => (
-                <article key={result.attemptId} className="grid gap-3 px-5 py-4 sm:px-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_100px_110px_145px] md:items-center md:gap-4">
-                  <div className="min-w-0">
-                    <div className="mb-1 flex flex-wrap items-center gap-2">
-                      <h3 className="truncate text-sm font-bold text-gray-900">{result.title}</h3>
-                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${result.type === 'Quiz' ? 'bg-blue-50 text-blue-700' : 'bg-violet-50 text-violet-700'}`}>
-                        {result.type === 'Quiz' ? 'Quiz' : 'Bài tập'}
-                      </span>
-                    </div>
-                    <p className="truncate text-xs text-gray-500">{[result.chapterName, result.lessonName].filter(Boolean).join(' · ')}</p>
-                  </div>
-                  <p className="truncate text-xs text-gray-600">{result.courseName || '—'}</p>
-                  <p className="text-sm font-bold text-gray-900">
-                    {result.score === null ? `Chờ chấm/${result.maxScore}` : `${result.score}/${result.maxScore}`}
-                  </p>
-                  <div>
-                    {result.gradingStatus === 'Pending' || result.gradingStatus === 'Draft' ? (
-                      <span className="rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700">
-                        {result.gradingStatus === 'Draft' ? 'Đang chấm' : 'Chờ chấm'}
-                      </span>
-                    ) : result.passed === null ? (
-                      <span className="text-xs text-gray-400">Chưa xác định</span>
-                    ) : (
-                      <span className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${result.passed ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
-                        {result.passed ? 'Đạt' : 'Chưa đạt'}
-                      </span>
+            <div className="mt-6 flex h-64 items-end gap-2 sm:gap-3">
+              {chartData.map((point) => (
+                <div key={point.weekLabel} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
+                  <div
+                    className="group relative flex w-full max-w-12 flex-col justify-end rounded-t-[var(--radius-control)] bg-[var(--color-surface-hover)]"
+                    style={{ height: `${Math.max(4, (point.value / maxChartValue) * 100)}%` }}
+                    title={`${point.weekLabel}: ${point.value} ${metricInfo.label}`}
+                  >
+                    {selectedMetric !== 'time' && point.correct > 0 && (
+                      <div
+                        className={`absolute bottom-0 left-0 right-0 rounded-t-[var(--radius-control)] opacity-80 ${selectedMetric === 'quiz' ? 'bg-[var(--color-violet)]' : selectedMetric === 'exercise' ? 'bg-[var(--color-cyan)]' : 'bg-[var(--color-success)]'}`}
+                        style={{ height: `${point.value > 0 ? (point.correct / point.value) * 100 : 0}%` }}
+                        aria-hidden="true"
+                      />
                     )}
-                    {result.percentage !== null && <p className="mt-1 text-[11px] text-gray-500">{result.percentage}%</p>}
+                    {selectedMetric === 'time' && (
+                      <div className="absolute inset-0 rounded-t-[var(--radius-control)] bg-[var(--color-cyan)] opacity-80" aria-hidden="true" />
+                    )}
+                    <span className="pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-xs tabular-nums text-[var(--color-ink)] opacity-0 transition-opacity group-hover:opacity-100">
+                      {point.value} {metricInfo.label}
+                    </span>
                   </div>
-                  <time className="text-xs text-gray-500">
-                    {new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(result.startTime))}
-                  </time>
-                  {result.gradingStatus !== 'Pending' && result.gradingStatus !== 'Draft' && (
-                    <div className="md:col-span-5">
-                      <button
-                        type="button"
-                        onClick={() => void toggleAttemptDetail(result.attemptId)}
-                        aria-expanded={detailAttemptId === result.attemptId}
-                        className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50"
-                      >
-                        {detailAttemptId === result.attemptId ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                        {detailAttemptId === result.attemptId ? 'Ẩn chi tiết' : 'Xem chi tiết'}
-                      </button>
-
-                      {detailAttemptId === result.attemptId && (
-                        <div className="mt-3 rounded-xl border border-gray-200 bg-gray-50 p-4">
-                          {detailLoading ? (
-                            <p className="flex items-center gap-2 text-sm text-gray-500">
-                              <RefreshCw className="h-4 w-4 animate-spin" /> Đang tải chi tiết...
-                            </p>
-                          ) : detailError ? (
-                            <p role="alert" className="text-sm text-red-700">{detailError}</p>
-                          ) : attemptDetail?.attemptId === result.attemptId ? (
-                            attemptDetail.type === 'Practice' ? (
-                              attemptDetail.submissions.length === 0 ? (
-                                <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-4">
-                                  <h4 className="text-sm font-semibold text-amber-900">Lượt làm này không có mã nguồn đã lưu</h4>
-                                  <p className="mt-1 text-sm text-amber-800">
-                                    Hệ thống không có dữ liệu chi tiết mã nguồn cho lượt nộp này.
-                                  </p>
-                                </div>
-                              ) : (
-                                <div className="space-y-4">
-                                  {attemptDetail.instructorFeedback && (
-                                    <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
-                                      <h4 className="font-bold">Nhận xét của giảng viên</h4>
-                                      <p className="mt-1 whitespace-pre-wrap">{attemptDetail.instructorFeedback}</p>
-                                    </div>
-                                  )}
-                                  {attemptDetail.submissions.map((submission, submissionIndex) => (
-                                    <section key={`${result.attemptId}-${submissionIndex}`} className="rounded-lg border border-gray-200 bg-white p-4">
-                                      <div className="flex flex-wrap items-start justify-between gap-2">
-                                        <h4 className="text-sm font-semibold text-gray-900">
-                                          {submission.question || `Bài nộp ${submissionIndex + 1}`}
-                                        </h4>
-                                        <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${submission.isCorrect ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
-                                          {submission.isCorrect ? 'Đạt' : 'Chưa đạt'} · {submission.scoreEarned}/{submission.points} điểm
-                                        </span>
-                                      </div>
-                                      <div className="mt-3 overflow-x-auto rounded-lg bg-slate-950 p-4">
-                                        <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-5 text-emerald-300">
-                                          {submission.codeSubmitted || 'Không có mã nguồn đã lưu.'}
-                                        </pre>
-                                      </div>
-                                    </section>
-                                  ))}
-                                </div>
-                              )
-                            ) : attemptDetail.questions.length === 0 ? (
-                              <div role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-4">
-                                <h4 className="text-sm font-semibold text-amber-900">Lượt làm này chưa lưu chi tiết từng câu</h4>
-                                <p className="mt-1 text-sm text-amber-800">
-                                  Kết quả tổng điểm vẫn được lưu, nhưng câu trả lời từng câu không có trong dữ liệu của lượt thi này.
-                                  Các lượt quiz nộp từ thời điểm hệ thống lưu câu trả lời chi tiết sẽ hiển thị tại đây.
-                                </p>
-                              </div>
-                            ) : (
-                              <div className="space-y-4">
-                                {attemptDetail.instructorFeedback && (
-                                  <div className="rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
-                                    <h4 className="font-bold">Nhận xét của giảng viên</h4>
-                                    <p className="mt-1 whitespace-pre-wrap">{attemptDetail.instructorFeedback}</p>
-                                  </div>
-                                )}
-                                {attemptDetail.questions.map((question, questionIndex) => (
-                                  <section key={`${result.attemptId}-${questionIndex}`} className="rounded-lg border border-gray-200 bg-white p-4">
-                                    <div className="flex flex-wrap items-start justify-between gap-2">
-                                      <h4 className="text-sm font-semibold text-gray-900">
-                                        Câu {questionIndex + 1}. {question.question}
-                                      </h4>
-                                      <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${question.type === 'essay' ? 'bg-blue-50 text-blue-700' : question.isCorrect ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
-                                        {question.type === 'essay' ? 'Đã chấm' : question.isCorrect ? 'Đúng' : 'Chưa đúng'} · {question.scoreEarned}/{question.points} điểm
-                                      </span>
-                                    </div>
-
-                                    {(question.type === 'multipleChoice' || question.type === 'trueFalse') && question.options.length > 0 && (
-                                      <ul className="mt-3 space-y-2">
-                                        {question.options.map((option, optionIndex) => (
-                                          <li
-                                            key={`${option.content}-${optionIndex}`}
-                                            className={`rounded-md border px-3 py-2 text-sm ${
-                                              option.isCorrect
-                                                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                                                : option.isSelected
-                                                  ? 'border-amber-200 bg-amber-50 text-amber-800'
-                                                  : 'border-gray-100 text-gray-600'
-                                            }`}
-                                          >
-                                            {option.content}
-                                            {option.isSelected && <span className="ml-2 text-xs font-semibold">(Bạn đã chọn)</span>}
-                                            {option.isCorrect && <span className="ml-2 text-xs font-semibold">(Đáp án đúng)</span>}
-                                          </li>
-                                        ))}
-                                      </ul>
-                                    )}
-
-                                    {question.type !== 'multipleChoice' && question.type !== 'trueFalse' && (
-                                      <div className="mt-3 space-y-1 text-sm">
-                                        <p className="text-gray-700">
-                                          Câu trả lời của bạn: <span className="font-medium">{question.selectedAnswer === null ? 'Chưa trả lời' : String(question.selectedAnswer)}</span>
-                                        </p>
-                                        {question.correctAnswers.length > 0 && (
-                                          <p className="text-emerald-700">
-                                            Đáp án đúng: <span className="font-medium">{question.correctAnswers.join(', ')}</span>
-                                          </p>
-                                        )}
-                                      </div>
-                                    )}
-
-                                    {question.explanation && (
-                                      <p className="mt-3 border-t border-gray-100 pt-3 text-sm text-gray-600">
-                                        <span className="font-semibold text-gray-800">Giải thích: </span>{question.explanation}
-                                      </p>
-                                    )}
-                                  </section>
-                                ))}
-                              </div>
-                            )
-                          ) : (
-                            <p className="text-sm text-gray-500">Lượt làm này chưa có dữ liệu chi tiết từng câu.</p>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </article>
+                  <span className="text-xs tabular-nums text-[var(--color-muted)]">{point.value}</span>
+                </div>
+              ))}
+            </div>
+            <div className="mt-3 flex gap-2 sm:gap-3">
+              {chartData.map((point) => (
+                <span key={point.weekLabel} className="flex-1 text-center text-xs text-[var(--color-muted)]">
+                  {point.weekLabel.replace('Tuần ', 'T')}
+                </span>
               ))}
             </div>
           </>
         )}
       </section>
+
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <section className="rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-5 sm:p-6">
+          <div className="flex items-center gap-2">
+            <Award size={16} strokeWidth={1.5} className="text-[var(--color-violet)]" aria-hidden="true" />
+            <h2 className="text-base font-medium text-[var(--color-ink)]">Kết quả quiz gần đây</h2>
+          </div>
+          {quizAttempts.length === 0 ? (
+            <p className="mt-4 rounded-[var(--radius-control)] bg-[var(--color-surface-hover)] px-4 py-6 text-center text-sm text-[var(--color-secondary)]">Chưa có lượt làm quiz</p>
+          ) : (
+            <div className="mt-4 flex flex-col gap-2">
+              <div className="grid grid-cols-[1fr_4rem_4rem] gap-2 border-b border-[var(--color-line)] pb-2 text-xs text-[var(--color-muted)]">
+                <span>Bài kiểm tra</span>
+                <span className="text-right">Điểm</span>
+                <span className="text-right">Kết quả</span>
+              </div>
+              {quizAttempts.slice(0, 5).map((attempt) => (
+                <div key={attempt.id} className="grid grid-cols-[1fr_4rem_4rem] items-center gap-2 rounded-[var(--radius-control)] bg-[var(--color-surface-hover)] px-2 py-2 text-sm">
+                  <span className="min-w-0 truncate" title={attempt.quizTitle}>{attempt.quizTitle}</span>
+                  <span className="text-right tabular-nums text-[var(--color-ink)]">{attempt.percentage}%</span>
+                  <span className={`text-right text-xs font-medium ${attempt.passed ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'}`}>
+                    {attempt.passed ? 'Đạt' : 'Chưa đạt'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="mt-5 grid grid-cols-2 gap-3">
+            <div className="rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface-hover)] p-3">
+              <p className="text-base font-medium tabular-nums text-[var(--color-ink)]">{avgQuizScore}%</p>
+              <p className="mt-1 text-xs text-[var(--color-muted)]">Điểm quiz trung bình</p>
+            </div>
+            <div className="rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface-hover)] p-3">
+              <p className="text-base font-medium tabular-nums text-[var(--color-ink)]">{formatDuration(avgQuizTime)}</p>
+              <p className="mt-1 text-xs text-[var(--color-muted)]">Thời gian trung bình</p>
+            </div>
+          </div>
+        </section>
+
+        <section className="rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-5 sm:p-6">
+          <div className="flex items-center gap-2">
+          <ListChecks size={16} strokeWidth={1.5} className="text-[var(--color-cyan)]" aria-hidden="true" />
+            <h2 className="text-base font-medium text-[var(--color-ink)]">Kết quả bài tập gần đây</h2>
+          </div>
+          {exerciseSubmissions.length === 0 ? (
+            <p className="mt-4 rounded-[var(--radius-control)] bg-[var(--color-surface-hover)] px-4 py-6 text-center text-sm text-[var(--color-secondary)]">Chưa có bài tập được nộp</p>
+          ) : (
+            <div className="mt-4 flex flex-col gap-2">
+              <div className="grid grid-cols-[1fr_4rem] gap-2 border-b border-[var(--color-line)] pb-2 text-xs text-[var(--color-muted)]">
+                <span>Bài tập</span>
+                <span className="text-right">Điểm</span>
+              </div>
+              {exerciseSubmissions.slice(0, 5).map((item) => (
+                <div key={item.id} className="grid grid-cols-[1fr_4rem] items-center gap-2 rounded-[var(--radius-control)] bg-[var(--color-surface-hover)] px-2 py-2 text-sm">
+                  <span className="min-w-0 truncate" title={item.exerciseTitle}>{item.exerciseTitle}</span>
+                  <span className="text-right tabular-nums text-[var(--color-ink)]">{item.score ?? '—'}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="mt-5 grid grid-cols-2 gap-3">
+            <div className="rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface-hover)] p-3">
+              <p className="text-base font-medium tabular-nums text-[var(--color-ink)]">{exerciseAccuracy}%</p>
+              <p className="mt-1 text-xs text-[var(--color-muted)]">Độ chính xác bài tập</p>
+            </div>
+            <div className="rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface-hover)] p-3">
+              <p className="text-base font-medium tabular-nums text-[var(--color-ink)]">{formatDuration(avgExerciseTime)}</p>
+              <p className="mt-1 text-xs text-[var(--color-muted)]">Thời gian trung bình</p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <section className="rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-5 sm:p-6">
+          <div className="flex items-center gap-2">
+            <Activity size={16} strokeWidth={1.5} className="text-[var(--color-muted)]" aria-hidden="true" />
+            <h2 className="text-base font-medium text-[var(--color-ink)]">Hoạt động gần đây</h2>
+          </div>
+          {recentActivity.length === 0 ? (
+            <p className="mt-4 rounded-[var(--radius-control)] bg-[var(--color-surface-hover)] px-4 py-6 text-center text-sm text-[var(--color-secondary)]">Chưa có hoạt động học tập được ghi nhận</p>
+          ) : (
+            <div className="mt-4 flex flex-col gap-2">
+              {recentActivity.map((log) => (
+                <div key={log.id} className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] bg-[var(--color-surface-hover)] px-3 py-2.5 text-sm">
+                  <span className="text-[var(--color-ink)]">{log.entityType}</span>
+                  <span className="text-xs tabular-nums text-[var(--color-secondary)]">
+                    {log.minutesSpent} phút · {formatDateTime(log.date)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+          <p className="mt-4 text-xs text-[var(--color-secondary)]">Thời gian học trung bình mỗi phiên: {avgLearningMinutes} phút</p>
+        </section>
+
+        <section className="rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-5 sm:p-6">
+          <div className="flex items-center gap-2">
+            <BookOpen size={16} strokeWidth={1.5} className="text-[var(--color-muted)]" aria-hidden="true" />
+            <h2 className="text-base font-medium text-[var(--color-ink)]">Tiến độ theo khóa học</h2>
+          </div>
+          {courseProgress.length === 0 ? (
+            <p className="mt-4 rounded-[var(--radius-control)] bg-[var(--color-surface-hover)] px-4 py-6 text-center text-sm text-[var(--color-secondary)]">Chưa có khóa học đang tham gia</p>
+          ) : (
+            <div className="mt-4 flex flex-col gap-4">
+              {courseProgress.map((course, index) => {
+                const progress = Math.min(100, Math.max(0, course.progressPercent || 0));
+                return (
+                  <div key={`${course.courseTitle}-${index}`}>
+                    <div className="mb-2 flex items-center justify-between gap-3 text-sm">
+                      <span className="min-w-0 truncate text-[var(--color-secondary)]" title={course.courseTitle}>{course.courseTitle}</span>
+                      <span className="shrink-0 tabular-nums text-[var(--color-ink)]">{progress}%</span>
+                    </div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-[var(--color-surface-hover)]" role="progressbar" aria-label={`Tiến độ khóa học ${course.courseTitle}`} aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
+                      <div className={`h-full rounded-full ${progress === 100 ? 'bg-[var(--color-success)]' : 'bg-[var(--color-accent)]'}`} style={{ width: `${progress}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
+
+      <div className="mt-6 flex items-start gap-3 rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface-hover)] p-5">
+        <Sparkles size={16} strokeWidth={1.5} className="mt-0.5 shrink-0 text-[var(--color-violet)]" aria-hidden="true" />
+        <div>
+          <p className="text-sm font-medium text-[var(--color-ink)]">Gợi ý từ dữ liệu hiện có</p>
+          <p className="mt-1 text-sm leading-6 text-[var(--color-secondary)]">
+            {passedQuizzes < completedQuizzes
+              ? 'Một số bài kiểm tra chưa đạt. Hãy xem lại đáp án và nội dung liên quan trước khi làm bài tiếp theo.'
+              : exerciseAccuracy < 70 && exerciseSubmissions.length > 0
+                ? 'Độ chính xác bài tập còn thấp. Hãy chạy thử code và đối chiếu output mong đợi trước khi nộp bài.'
+                : 'Tiến độ học ổn định. Tiếp tục duy trì nhịp học và hoàn thành các bài tập tiếp theo.'}
+          </p>
+        </div>
+      </div>
+
+      <div className="mt-5 flex items-center gap-2 text-xs text-[var(--color-muted)]">
+        <TrendingUp size={16} strokeWidth={1.5} aria-hidden="true" />
+        Tất cả chỉ số được tính từ lượt làm bài và thời gian học đã ghi nhận
+        <ArrowUpRight size={16} strokeWidth={1.5} aria-hidden="true" />
+      </div>
     </div>
   );
 }

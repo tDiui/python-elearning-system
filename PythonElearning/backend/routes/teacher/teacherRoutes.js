@@ -12,7 +12,7 @@ const {
   updateChapter, deleteChapter, updateLesson, updateLessonStatus, deleteLesson, createExercise, deleteExercise , getTeacherExercises, updateExerciseDetails, getTeacherQuizzes, createQuiz, getEnrollments, updateEnrollmentStatus
   , getEssayAttempts, gradeEssayAttempt, getNotificationCourses, getNotificationRecipients, sendCourseNotification
   , uploadLessonSlide, getTeacherLessonSlide,
-  getTeacherQuizAttempts, getTeacherQuizAttemptDetail,
+  getTeacherQuizAttempts, getTeacherQuizAttemptDetail, saveAttemptNote,
   getQuestionBank, createQuestionBankQuestion, updateQuestionBankQuestion, deleteQuestionBankQuestion,
   addStudentToCourse, removeStudentFromCourse
 } = require('../../controllers/teacher/teacherController');
@@ -76,6 +76,7 @@ router.delete('/question-bank/:id', ...teacherAuth, deleteQuestionBankQuestion);
 router.get('/quizzes', ...teacherAuth, getTeacherQuizzes);
 router.get('/quiz/:id/attempts', ...teacherAuth, getTeacherQuizAttempts);
 router.get('/quiz/:id/attempts/:attemptId', ...teacherAuth, getTeacherQuizAttemptDetail);
+router.put('/attempt/:attemptId/note', ...teacherAuth, saveAttemptNote);
 router.post('/quiz', ...teacherAuth, createQuiz);
 
 router.get('/enrollments', ...teacherAuth, getEnrollments);

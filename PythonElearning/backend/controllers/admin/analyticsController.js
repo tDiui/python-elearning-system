@@ -1,4 +1,4 @@
-const { PrismaClient } = require('@prisma/client');
+const { PrismaClient, Prisma } = require('@prisma/client');
 
 const prisma = new PrismaClient();
 const periods = ['week', 'month', 'year'];
@@ -406,6 +406,19 @@ const getAnalytics = async (req, res) => {
       CreatedAt: dateFilter,
       ...(courseId ? { CourseID: courseId } : {})
     };
+    const completedCourseFilter = courseId
+      ? Prisma.sql`AND [CourseID] = ${courseId}`
+      : Prisma.sql``;
+    const completedEnrollmentRows = await prisma.$queryRaw(Prisma.sql`
+      SELECT COUNT(*) AS count
+      FROM [dbo].[Enrollments]
+      WHERE [Status] = N'Active'
+        AND [CompletedAt] IS NOT NULL
+        AND [EnrolledAt] >= ${start}
+        AND [EnrolledAt] <= ${end}
+        ${completedCourseFilter}
+    `);
+    const completedEnrollmentCountValue = Number(completedEnrollmentRows[0]?.count || 0);
 
     const [
       roleGroups,
@@ -437,9 +450,7 @@ const getAnalytics = async (req, res) => {
       prisma.enrollments.count({
         where: { ...enrollmentWhere, Status: 'Active' }
       }),
-      prisma.enrollments.count({
-        where: { ...enrollmentWhere, Status: 'Active', ProgressPercent: { gte: 100 } }
-      }),
+      completedEnrollmentCountValue,
       prisma.enrollments.groupBy({
         by: ['EnrolledAt'],
         where: enrollmentWhere,

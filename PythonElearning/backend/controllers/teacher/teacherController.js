@@ -1,5 +1,5 @@
 const fs = require('fs');
-const { PrismaClient } = require('@prisma/client');
+const { PrismaClient, Prisma } = require('@prisma/client');
 const {
   createLessonSlide,
   getLessonSlidePath,
@@ -103,6 +103,12 @@ const getTeacherDashboard = async (req, res) => {
     ]);
 
     const studentIds = activeEnrollments.map((enrollment) => enrollment.UserID);
+    const completedEnrollmentRows = await prisma.$queryRaw(Prisma.sql`
+      SELECT [UserID]
+      FROM [dbo].[Enrollments]
+      WHERE [CourseID] = ${course.CourseID} AND [Status] = N'Active' AND [CompletedAt] IS NOT NULL
+    `);
+    const completedUserIds = new Set(completedEnrollmentRows.map((row) => Number(row.UserID)));
     const [activities, attempts] = studentIds.length
       ? await Promise.all([
           prisma.learningActivities.findMany({
@@ -172,6 +178,7 @@ const getTeacherDashboard = async (req, res) => {
         avatar: (enrollment.Users.FullName || enrollment.Users.Email)
           .split(/\s+/).filter(Boolean).slice(-2).map((part) => part[0]).join('').toUpperCase(),
         progress: completion,
+        completed: completedUserIds.has(enrollment.UserID),
         avgScore: scores.length ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length) : null,
         weakTopics,
         lastActive: lastActivity
@@ -215,8 +222,8 @@ const getTeacherDashboard = async (req, res) => {
         color: 'bg-amber-500',
         text: 'text-amber-600'
       }));
-    const completedStudents = students.filter((student) => student.progress === 100).length;
-    const inProgressStudents = students.filter((student) => student.progress > 0 && student.progress < 100).length;
+    const completedStudents = students.filter((student) => student.completed).length;
+    const inProgressStudents = students.filter((student) => !student.completed && student.progress > 0).length;
     const data = {
       courseId: course.CourseID,
       courseName: course.Title,
@@ -228,7 +235,7 @@ const getTeacherDashboard = async (req, res) => {
         courseCompletion: students.length ? Math.round(students.reduce((sum, student) => sum + student.progress, 0) / students.length) : 0,
         completedStudents,
         inProgressStudents,
-        notStartedStudents: students.filter((student) => student.progress === 0).length,
+        notStartedStudents: students.filter((student) => !student.completed && student.progress === 0).length,
         avgScore: allScores.length ? Math.round(allScores.reduce((sum, score) => sum + score, 0) / allScores.length) : null
       },
       pendingApprovals,
@@ -1446,7 +1453,7 @@ const deleteLesson = async (req, res) => {
 // POST: TẠO BÀI TẬP MỚI
 const createExercise = async (req, res) => {
   try {
-    const { lessonId, title, difficulty } = req.body;
+    const { lessonId, title, difficulty, subtype } = req.body;
     
     // Kiểm tra bắt buộc phải có LessonID
     if (!lessonId) {
@@ -1493,6 +1500,7 @@ const createExercise = async (req, res) => {
 
     // Chuyển đổi chữ Easy/Medium/Hard thành số 1/2/3 cho SQL
     const diffLevel = difficulty === 'Hard' ? 3 : difficulty === 'Medium' ? 2 : 1;
+    const exerciseSubtype = ['code', 'multipleChoice', 'theory'].includes(subtype) ? subtype : 'code';
 
     const newEx = await prisma.exercises.create({
       data: {
@@ -1503,7 +1511,8 @@ const createExercise = async (req, res) => {
         TimeLimitMinutes: 15, 
         DifficultyLevel: diffLevel, 
         MaxScore: 10,
-        Status: 'Draft'
+        Status: 'Draft',
+        QuizConfig: JSON.stringify({ subtype: exerciseSubtype, questions: [] })
       }
     });
     res.status(201).json({ success: true, data: newEx });
@@ -1557,18 +1566,44 @@ const getTeacherExercises = async (req, res) => {
       include: { Lessons: { include: { Chapters: true } } }
     });
 
-    const formattedExercises = exercises.map(ex => ({
-      id: ex.ExerciseID,
-      title: ex.Title,
-      chapter: ex.Lessons?.Chapters?.Title || 'N/A',
-      difficulty: ex.DifficultyLevel === 1 ? 'Easy' : ex.DifficultyLevel === 2 ? 'Medium' : 'Hard',
-      timeLimit: ex.TimeLimitMinutes,
-      status: ex.Status,
-      content: ex.Content || '',
-      starterCode: ex.StarterCode || '',
-      hints: ex.Hints ? JSON.parse(ex.Hints) : [],
-      testCases: ex.TestCases ? JSON.parse(ex.TestCases) : []
-    }));
+    const parseJsonArray = (value) => {
+      if (!value) return [];
+      try {
+        const parsed = JSON.parse(value);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+        return [];
+      }
+    };
+
+    const formattedExercises = exercises.map(ex => {
+      let practiceConfig = {};
+      if (ex.QuizConfig) {
+        try {
+          practiceConfig = JSON.parse(ex.QuizConfig) || {};
+        } catch (error) {
+          if (!(error instanceof SyntaxError)) throw error;
+        }
+      }
+      const subtype = ['code', 'multipleChoice', 'theory'].includes(practiceConfig.subtype)
+        ? practiceConfig.subtype
+        : 'code';
+      return {
+        id: ex.ExerciseID,
+        title: ex.Title,
+        chapter: ex.Lessons?.Chapters?.Title || 'N/A',
+        difficulty: ex.DifficultyLevel === 1 ? 'Easy' : ex.DifficultyLevel === 2 ? 'Medium' : 'Hard',
+        timeLimit: ex.TimeLimitMinutes,
+        status: ex.Status,
+        subtype,
+        questions: Array.isArray(practiceConfig.questions) ? practiceConfig.questions : [],
+        content: ex.Content || '',
+        starterCode: ex.StarterCode || '',
+        hints: parseJsonArray(ex.Hints),
+        testCases: parseJsonArray(ex.TestCases)
+      };
+    });
 
     res.status(200).json({ success: true, data: formattedExercises });
   } catch (error) {
@@ -1778,14 +1813,14 @@ const updateExerciseDetails = async (req, res) => {
         ExerciseID: exerciseId,
         Lessons: { Chapters: { Courses: { InstructorID: req.user.userId } } }
       },
-      select: { ExerciseID: true, Type: true }
+      select: { ExerciseID: true, Type: true, QuizConfig: true }
     });
     if (!exercise) {
       return res.status(404).json({ success: false, message: 'Không tìm thấy bài tập thuộc khóa học của bạn.' });
     }
     
     // 1. THÊM QuizConfig VÀO ĐÂY ĐỂ LẤY DỮ LIỆU TỪ FRONTEND GỬI LÊN
-    const { title, difficulty, timeLimit, content, starterCode, hints, testCases, status, QuizConfig } = req.body;
+    const { title, difficulty, timeLimit, content, starterCode, hints, testCases, status, QuizConfig, subtype, questions } = req.body;
 
     const dataToUpdate = {};
     if (title !== undefined) dataToUpdate.Title = title;
@@ -1803,7 +1838,39 @@ const updateExerciseDetails = async (req, res) => {
     if (testCases !== undefined) dataToUpdate.TestCases = JSON.stringify(testCases);
     
     // 2. THÊM DÒNG NÀY ĐỂ ĐẨY QUIZCONFIG VÀO OBJECT CẬP NHẬT
-    if (QuizConfig !== undefined) dataToUpdate.QuizConfig = QuizConfig;
+    if (QuizConfig !== undefined) {
+      let parsedConfig;
+      try {
+        parsedConfig = typeof QuizConfig === 'string' ? JSON.parse(QuizConfig) : QuizConfig;
+      } catch (error) {
+        return res.status(400).json({ success: false, message: 'QuizConfig không hợp lệ.' });
+      }
+      if (parsedConfig && typeof parsedConfig === 'object') {
+        if (parsedConfig.openAt && parsedConfig.closeAt && new Date(parsedConfig.closeAt) <= new Date(parsedConfig.openAt)) {
+          return res.status(400).json({ success: false, message: 'Thời gian đóng phải sau thời gian mở.' });
+        }
+        parsedConfig.gradingMode = parsedConfig.gradingMode === 'manual' ? 'manual' : 'auto';
+        parsedConfig.openAt = parsedConfig.openAt || null;
+        parsedConfig.closeAt = parsedConfig.closeAt || null;
+      }
+      dataToUpdate.QuizConfig = JSON.stringify(parsedConfig);
+    } else if (subtype !== undefined || questions !== undefined) {
+      let practiceConfig = {};
+      if (exercise.QuizConfig) {
+        try {
+          practiceConfig = JSON.parse(exercise.QuizConfig) || {};
+        } catch (error) {
+          if (!(error instanceof SyntaxError)) throw error;
+        }
+      }
+      if (subtype !== undefined && ['code', 'multipleChoice', 'theory'].includes(subtype)) {
+        practiceConfig.subtype = subtype;
+      }
+      if (questions !== undefined) {
+        practiceConfig.questions = Array.isArray(questions) ? questions : [];
+      }
+      dataToUpdate.QuizConfig = JSON.stringify(practiceConfig);
+    }
 
     await prisma.exercises.update({
       where: { ExerciseID: exerciseId },
@@ -1854,16 +1921,21 @@ const getTeacherQuizzes = async (req, res) => {
     const formattedQuizzes = quizzes.map(q => {
       const config = q.QuizConfig ? JSON.parse(q.QuizConfig) : {
         questionCount: 0, passScore: 70, maxAttempts: 0,
-        types: { multipleChoice: 0, trueFalse: 0, fillIn: 0, essay: 0 },
+        openAt: null, closeAt: null, gradingMode: 'auto',
+        types: { multipleChoice: 0, trueFalse: 0, fillIn: 0, essay: 0, code: 0 },
         tags: []
       };
       const maxAttempts = Number(config.maxAttempts);
       config.maxAttempts = Number.isInteger(maxAttempts) && maxAttempts >= 0 ? maxAttempts : 0;
+      config.openAt = typeof config.openAt === 'string' && config.openAt ? config.openAt : null;
+      config.closeAt = typeof config.closeAt === 'string' && config.closeAt ? config.closeAt : null;
+      config.gradingMode = config.gradingMode === 'manual' ? 'manual' : 'auto';
       config.types = {
         multipleChoice: 0,
         trueFalse: 0,
         fillIn: 0,
         essay: 0,
+        code: 0,
         ...(config.types || {})
       };
       config.tags = Array.isArray(config.tags) ? config.tags : [];
@@ -1914,7 +1986,7 @@ const getTeacherQuizAttempts = async (req, res) => {
     const quiz = await prisma.exercises.findFirst({
       where: {
         ExerciseID: quizId,
-        Type: 'Quiz',
+        Type: { in: ['Quiz', 'Practice'] },
         Lessons: { Chapters: { Courses: { InstructorID: req.user.userId } } }
       },
       select: { ExerciseID: true, MaxScore: true }
@@ -1968,10 +2040,10 @@ const getTeacherQuizAttemptDetail = async (req, res) => {
       where: {
         AttemptID: attemptId,
         ExerciseID: quizId,
-        Exercises: {
-          Type: 'Quiz',
-          Lessons: { Chapters: { Courses: { InstructorID: req.user.userId } } }
-        }
+          Exercises: {
+            Type: { in: ['Quiz', 'Practice'] },
+            Lessons: { Chapters: { Courses: { InstructorID: req.user.userId } } }
+          }
       },
       include: {
         Users: { select: { FullName: true, Email: true, StudentID: true } },
@@ -2022,6 +2094,8 @@ const getTeacherQuizAttemptDetail = async (req, res) => {
         scoreEarned: Number(submission.ScoreEarned),
         isCorrect: submission.IsCorrect,
         selectedAnswer: submittedValue ?? submission.Answers?.Content ?? null,
+        codeSubmitted: snapshot?.type === 'code' && typeof snapshot?.answer === 'string' ? snapshot.answer : null,
+        testCases: snapshot?.type === 'code' && Array.isArray(snapshot?.testCases) ? snapshot.testCases : [],
         options: submission.TestQuestions.Answers.map((answer) => ({
           content: answer.Content,
           isCorrect: answer.IsCorrect,
@@ -2090,7 +2164,8 @@ const createQuiz = async (req, res) => {
         Status: 'Draft',
         QuizConfig: JSON.stringify({
           questionCount: 0, passScore: 70, maxAttempts,
-          types: { multipleChoice: 0, trueFalse: 0, fillIn: 0, essay: 0 },
+          openAt: null, closeAt: null, gradingMode: 'auto',
+          types: { multipleChoice: 0, trueFalse: 0, fillIn: 0, essay: 0, code: 0 },
           tags: []
         })
       }
@@ -2620,6 +2695,39 @@ const updateEnrollmentStatus = async (req, res) => {
   }
 };
 
+const saveAttemptNote = async (req, res) => {
+  try {
+    const attemptId = Number.parseInt(req.params.attemptId, 10);
+    const note = typeof req.body?.note === 'string' ? req.body.note : '';
+    if (!Number.isInteger(attemptId) || attemptId <= 0) {
+      return res.status(400).json({ success: false, message: 'ID lượt làm không hợp lệ.' });
+    }
+
+    const attempt = await prisma.testAttempts.findFirst({
+      where: {
+        AttemptID: attemptId,
+        Exercises: {
+          Lessons: { Chapters: { Courses: { InstructorID: req.user.userId } } }
+        }
+      },
+      select: { AttemptID: true }
+    });
+    if (!attempt) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy lượt làm thuộc khóa học của bạn.' });
+    }
+
+    await prisma.testAttempts.update({
+      where: { AttemptID: attemptId },
+      data: { InstructorFeedback: note }
+    });
+
+    return res.status(200).json({ success: true, message: 'Đã lưu ghi chú cho sinh viên.' });
+  } catch (error) {
+    console.error('Lỗi lưu ghi chú giảng viên:', error);
+    return res.status(500).json({ success: false, message: 'Không thể lưu ghi chú.' });
+  }
+};
+
 module.exports = {
   getTeacherDashboard,
   getTeacherStudentProgress,
@@ -2653,6 +2761,7 @@ module.exports = {
   getTeacherQuizzes, 
   getTeacherQuizAttempts,
   getTeacherQuizAttemptDetail,
+  saveAttemptNote,
   createQuiz,
   reorderChapters,
   reorderLessons,

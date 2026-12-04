@@ -52,16 +52,16 @@ function ResetPasswordForm() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] p-4">
-      <section className="w-full max-w-md rounded-3xl border border-gray-100 bg-white p-8 shadow-[0_2px_20px_rgb(0,0,0,0.04)]">
-        <h1 className="mb-2 text-2xl font-bold text-gray-900">Đặt lại mật khẩu</h1>
-        <p className="mb-6 text-sm text-gray-500">
+      <section className="w-full max-w-md rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-8 shadow-sm">
+        <h1 className="mb-2 text-2xl font-medium text-[var(--color-ink)]">Đặt lại mật khẩu</h1>
+        <p className="mb-6 text-sm text-[var(--color-muted)]">
           Liên kết chỉ dùng một lần và có hiệu lực trong 15 phút. Mật khẩu cần dài từ 6 đến 128 ký tự.
         </p>
 
         {completed ? (
           <div className="space-y-5">
-            <p role="status" className="rounded-lg bg-green-50 p-3 text-sm text-green-700">{message}</p>
-            <Link href="/login" className="block text-center text-sm font-semibold text-indigo-600 hover:text-indigo-700">
+            <p role="status" className="rounded-[var(--radius-control)] bg-[var(--color-accent-soft)] p-3 text-sm text-[var(--color-accent)]">{message}</p>
+            <Link href="/login" className="block text-center text-sm font-medium text-[var(--color-accent)] hover:text-[var(--color-accent-hover)]">
               Quay lại đăng nhập
             </Link>
           </div>
@@ -87,12 +87,12 @@ function ResetPasswordForm() {
               onChange={(event) => setConfirmPassword(event.target.value)}
               required
             />
-            {message && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{message}</p>}
+            {message && <p role="alert" className="rounded-[var(--radius-control)] bg-red-50 p-3 text-sm text-red-700">{message}</p>}
             <Button type="submit" fullWidth disabled={loading || !token}>
               {loading ? 'Đang cập nhật...' : 'Đặt lại mật khẩu'}
             </Button>
             {!token && (
-              <Link href="/forgot-password" className="text-center text-sm font-medium text-indigo-600 hover:text-indigo-700">
+              <Link href="/forgot-password" className="text-center text-sm font-medium text-[var(--color-accent)] hover:text-[var(--color-accent-hover)]">
                 Gửi lại yêu cầu khôi phục
               </Link>
             )}
@@ -105,7 +105,7 @@ function ResetPasswordForm() {
 
 export default function ResetPasswordPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-gray-500">Đang tải...</div>}>
+    <Suspense fallback={<div className="flex min-h-screen items-center justify-center text-[var(--color-muted)]">Đang tải...</div>}>
       <ResetPasswordForm />
     </Suspense>
   );

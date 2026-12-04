@@ -61,27 +61,26 @@ export default function TeacherSettingsPage() {
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6 pb-10">
       <header>
-        <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-blue-600">Giảng viên · Settings</p>
-        <h1 className="text-2xl font-bold text-gray-900">Cài đặt tài khoản</h1>
-        <p className="mt-1 text-sm text-gray-500">Quản lý mật khẩu bằng chức năng tài khoản hiện có.</p>
+        <h1 className="text-2xl font-medium text-[var(--color-ink)]">Cài đặt tài khoản</h1>
+        <p className="mt-1 text-sm text-[var(--color-muted)]">Quản lý mật khẩu bằng chức năng tài khoản hiện có.</p>
       </header>
 
-      {notice && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
-      {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+      {notice && <p role="status" className="rounded-[var(--radius-control)] border border-[var(--color-accent-line)] bg-[var(--color-accent-soft)] px-4 py-3 text-sm text-[var(--color-ink)]">{notice}</p>}
+      {error && <p role="alert" className="rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-4 py-3 text-sm text-[var(--color-ink)]">{error}</p>}
 
-      <form onSubmit={changePassword} className="rounded-xl border border-gray-100 bg-white p-6 shadow-sm sm:p-8">
+      <form onSubmit={changePassword} className="rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-6 sm:p-8">
         <div className="mb-5 flex items-center gap-3">
-          <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
-            <KeyRound size={19} />
+          <span className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-control)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]">
+            <KeyRound size={19} strokeWidth={1.5} aria-hidden="true" />
           </span>
           <div>
-            <h2 className="font-semibold text-gray-900">Đổi mật khẩu</h2>
-            <p className="mt-1 text-xs text-gray-500">Mật khẩu mới cần có từ 6 đến 128 ký tự.</p>
+            <h2 className="font-medium text-[var(--color-ink)]">Đổi mật khẩu</h2>
+            <p className="mt-1 text-xs text-[var(--color-muted)]">Mật khẩu mới cần có từ 6 đến 128 ký tự.</p>
           </div>
         </div>
 
         <div className="space-y-4">
-          <label className="block text-sm font-medium text-gray-700">
+          <label className="block text-sm font-medium text-[var(--color-secondary)]">
             Mật khẩu hiện tại
             <input
               required
@@ -89,10 +88,10 @@ export default function TeacherSettingsPage() {
               autoComplete="current-password"
               value={form.currentPassword}
               onChange={(event) => setForm((current) => ({ ...current, currentPassword: event.target.value }))}
-              className="mt-1.5 w-full rounded-lg border border-gray-200 px-3 py-2.5 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              className="mt-1.5 w-full rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2.5 font-normal text-[var(--color-ink)] outline-none transition-colors focus:border-[var(--color-accent-line)] focus:ring-2 focus:ring-[var(--color-accent-line)]"
             />
           </label>
-          <label className="block text-sm font-medium text-gray-700">
+          <label className="block text-sm font-medium text-[var(--color-secondary)]">
             Mật khẩu mới
             <input
               required
@@ -102,10 +101,10 @@ export default function TeacherSettingsPage() {
               autoComplete="new-password"
               value={form.newPassword}
               onChange={(event) => setForm((current) => ({ ...current, newPassword: event.target.value }))}
-              className="mt-1.5 w-full rounded-lg border border-gray-200 px-3 py-2.5 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              className="mt-1.5 w-full rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2.5 font-normal text-[var(--color-ink)] outline-none transition-colors focus:border-[var(--color-accent-line)] focus:ring-2 focus:ring-[var(--color-accent-line)]"
             />
           </label>
-          <label className="block text-sm font-medium text-gray-700">
+          <label className="block text-sm font-medium text-[var(--color-secondary)]">
             Xác nhận mật khẩu mới
             <input
               required
@@ -115,7 +114,7 @@ export default function TeacherSettingsPage() {
               autoComplete="new-password"
               value={form.confirmPassword}
               onChange={(event) => setForm((current) => ({ ...current, confirmPassword: event.target.value }))}
-              className="mt-1.5 w-full rounded-lg border border-gray-200 px-3 py-2.5 font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              className="mt-1.5 w-full rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2.5 font-normal text-[var(--color-ink)] outline-none transition-colors focus:border-[var(--color-accent-line)] focus:ring-2 focus:ring-[var(--color-accent-line)]"
             />
           </label>
         </div>
@@ -124,7 +123,7 @@ export default function TeacherSettingsPage() {
           <button
             type="submit"
             disabled={saving}
-            className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="rounded-[var(--radius-control)] bg-[var(--color-accent)] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {saving ? 'Đang lưu...' : 'Đổi mật khẩu'}
           </button>

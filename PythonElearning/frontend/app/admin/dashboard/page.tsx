@@ -2,9 +2,22 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { 
-  BarChart, Bar, XAxis, YAxis, CartesianGrid,
-  Tooltip, ResponsiveContainer, AreaChart, Area
+import {
+  BookOpen,
+  Bot,
+  CheckCircle2,
+  GraduationCap,
+  ShieldCheck,
+  Users
+} from 'lucide-react';
+import {
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  AreaChart,
+  Area
 } from 'recharts';
 
 type DashboardStats = {
@@ -22,6 +35,18 @@ type DashboardStats = {
   activityLogs: Array<{ message: string; time: string }>;
 };
 
+const cardClass = 'rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-6';
+const linkClass = 'text-xs text-[var(--color-accent)] transition-colors hover:text-[var(--color-accent-hover)]';
+const axisTick = { fontSize: 11, fill: 'var(--color-muted)', fontFamily: 'var(--font-mono)' };
+const tooltipStyle = {
+  borderRadius: 'var(--radius-control)',
+  border: '1px solid var(--color-line)',
+  background: 'var(--color-surface)',
+  color: 'var(--color-ink)',
+  boxShadow: 'none',
+  fontSize: 12
+};
+
 export default function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<DashboardStats | null>(null);
@@ -34,7 +59,7 @@ export default function AdminDashboard() {
           headers: { Authorization: `Bearer ${token}` }
         });
         const result = await res.json() as { success: boolean; data: DashboardStats };
-        
+
         if (result.success) {
           setStats(result.data);
         }
@@ -47,143 +72,163 @@ export default function AdminDashboard() {
     fetchAdminStats();
   }, []);
 
-  if (loading) return <div className="p-8 h-screen flex justify-center items-center">Đang tải dữ liệu hệ thống...</div>;
-  if (!stats) return <div className="p-8 text-red-500">Lỗi kết nối đến máy chủ.</div>;
+  if (loading) return (
+    <div className="flex min-h-64 items-center justify-center text-sm text-[var(--color-secondary)]">
+      Đang tải dữ liệu hệ thống...
+    </div>
+  );
+  if (!stats) return (
+    <div className={cardClass}>
+      <p className="text-sm text-red-700">Lỗi kết nối đến máy chủ.</p>
+    </div>
+  );
 
   return (
-    <div className="p-8 min-h-screen bg-[#F8FAFC]">
-      
-      {/* HEADER */}
-      <div className="mb-8">
-        <h1 className="text-[28px] font-extrabold text-gray-900 mb-1">Admin Dashboard</h1>
-        <p className="text-gray-500 text-sm">Tổng quan hệ thống PyLearn AI</p>
-      </div>
+    <div className="mx-auto flex max-w-[1400px] flex-col gap-6 pb-10">
+      <header>
+        <h1 className="text-2xl font-medium text-[var(--color-ink)]">Bảng điều khiển quản trị</h1>
+        <p className="mt-1 text-sm text-[var(--color-secondary)]">Tổng quan hệ thống PyLearn AI</p>
+      </header>
 
-      {/* 6 CARDS SUMMARY */}
-      <div className="grid grid-cols-2 lg:grid-cols-6 gap-4 mb-8">
-        <div className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm flex flex-col justify-between">
-          <div className="text-2xl mb-2">👥</div>
-          <h3 className="text-xl font-bold text-gray-900">{stats.summary.totalUsers.toLocaleString()}</h3>
-          <p className="text-xs text-gray-500 font-medium">Total Users</p>
-          <Link href="/admin/users" className="mt-1 text-[10px] font-bold text-blue-600 hover:underline">Xem danh sách →</Link>
+      <section aria-label="Tổng quan hệ thống" className="grid grid-cols-2 gap-4 lg:grid-cols-6">
+        <div className={`${cardClass} flex flex-col gap-2`}>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-[var(--color-secondary)]">Tổng người dùng</p>
+            <Users size={18} strokeWidth={1.5} className="text-[var(--color-admin)]" />
+          </div>
+          <p className="text-2xl font-medium text-[var(--color-ink)]">{stats.summary.totalUsers.toLocaleString()}</p>
+          <Link href="/admin/users" className={linkClass}>Xem danh sách</Link>
         </div>
-        <div className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm flex flex-col justify-between">
-          <div className="text-2xl mb-2">🎓</div>
-          <h3 className="text-xl font-bold text-blue-600">{stats.summary.students.toLocaleString()}</h3>
-          <p className="text-xs text-gray-500 font-medium">Students</p>
-          <Link href="/admin/users" className="mt-1 text-[10px] font-bold text-blue-600 hover:underline">Xem danh sách →</Link>
+        <div className={`${cardClass} flex flex-col gap-2`}>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-[var(--color-secondary)]">Học viên</p>
+            <GraduationCap size={18} strokeWidth={1.5} className="text-[var(--color-cyan)]" />
+          </div>
+          <p className="text-2xl font-medium text-[var(--color-ink)]">{stats.summary.students.toLocaleString()}</p>
+          <Link href="/admin/users" className={linkClass}>Xem danh sách</Link>
         </div>
-        <div className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm flex flex-col justify-between">
-          <div className="text-2xl mb-2">👩‍🏫</div>
-          <h3 className="text-xl font-bold text-purple-600">{stats.summary.instructors}</h3>
-          <p className="text-xs text-gray-500 font-medium">Instructors</p>
-          <Link href="/admin/users" className="mt-1 text-[10px] font-bold text-blue-600 hover:underline">Xem danh sách →</Link>
+        <div className={`${cardClass} flex flex-col gap-2`}>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-[var(--color-secondary)]">Giảng viên</p>
+            <ShieldCheck size={18} strokeWidth={1.5} className="text-[var(--color-violet)]" />
+          </div>
+          <p className="text-2xl font-medium text-[var(--color-ink)]">{stats.summary.instructors}</p>
+          <Link href="/admin/users" className={linkClass}>Xem danh sách</Link>
         </div>
-        <div className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm flex flex-col justify-between">
-          <div className="text-2xl mb-2">📚</div>
-          <h3 className="text-xl font-bold text-orange-600">{stats.summary.courses}</h3>
-          <p className="text-xs text-gray-500 font-medium">Courses</p>
-          <Link href="/admin/courses" className="mt-1 text-[10px] font-bold text-blue-600 hover:underline">Xem danh sách →</Link>
+        <div className={`${cardClass} flex flex-col gap-2`}>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-[var(--color-secondary)]">Khóa học</p>
+            <BookOpen size={18} strokeWidth={1.5} className="text-[var(--color-success)]" />
+          </div>
+          <p className="text-2xl font-medium text-[var(--color-ink)]">{stats.summary.courses}</p>
+          <Link href="/admin/courses" className={linkClass}>Xem danh sách</Link>
         </div>
-        <div className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm flex flex-col justify-between">
-          <div className="text-2xl mb-2">✨</div>
-          <h3 className="text-xl font-bold text-gray-900">{stats.summary.aiRequests.toLocaleString()}</h3>
-          <p className="text-xs text-gray-500 font-medium">Lượt tạo AI tổng cộng</p>
-          <Link href="/admin/analytics" className="mt-1 text-[10px] font-bold text-blue-600 hover:underline">Xem Analytics →</Link>
+        <div className={`${cardClass} flex flex-col gap-2`}>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-[var(--color-secondary)]">Lượt tạo AI tổng cộng</p>
+            <Bot size={18} strokeWidth={1.5} className="text-[var(--color-warning)]" />
+          </div>
+          <p className="text-2xl font-medium text-[var(--color-ink)]">{stats.summary.aiRequests.toLocaleString()}</p>
+          <Link href="/admin/analytics" className={linkClass}>Xem phân tích</Link>
         </div>
-        <div className="bg-white p-5 rounded-xl border border-gray-100 shadow-sm flex flex-col justify-between">
-          <div className="text-2xl mb-2">📊</div>
-          <h3 className="text-xl font-bold text-emerald-600">{stats.summary.avgMastery}%</h3>
-          <p className="text-xs text-gray-500 font-medium">Avg Mastery</p>
+        <div className={`${cardClass} flex flex-col gap-2`}>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-[var(--color-secondary)]">Thành thạo trung bình</p>
+            <CheckCircle2 size={18} strokeWidth={1.5} className="text-[var(--color-success)]" />
+          </div>
+          <p className="text-2xl font-medium text-[var(--color-ink)]">{stats.summary.avgMastery}%</p>
+          <Link href="/admin/analytics" className={linkClass}>Xem phân tích</Link>
         </div>
-      </div>
+      </section>
 
-      {/* CHARTS ROW 1 */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 mb-8">
-        
-        {/* User Activity Area Chart */}
-        <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm xl:col-span-2">
-          <div className="mb-6 flex items-center justify-between gap-3">
-            <h3 className="text-lg font-bold text-gray-900">Hoạt động học tập (7 ngày qua)</h3>
-            <Link href="/admin/analytics" className="text-xs font-semibold text-blue-600 hover:underline">Chi tiết →</Link>
+      <section aria-label="Hoạt động và nguồn số liệu" className="grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <div className={`${cardClass} xl:col-span-2`}>
+          <div className="mb-6 flex items-start justify-between gap-3">
+            <div>
+              <p className="font-mono text-xs text-[var(--color-muted)]">&gt;&gt;&gt; hoạt động học tập</p>
+              <h2 className="mt-1 text-base font-medium text-[var(--color-ink)]">Hoạt động học tập (7 ngày qua)</h2>
+            </div>
+            <Link href="/admin/analytics" className={linkClass}>Chi tiết</Link>
           </div>
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={stats.userActivityData} margin={{ top: 5, right: 0, left: -20, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="colorUsers" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#2563EB" stopOpacity={0.1}/>
-                    <stop offset="95%" stopColor="#2563EB" stopOpacity={0}/>
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
-                <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#9CA3AF' }} axisLine={false} tickLine={false} dy={10} />
-                <YAxis tick={{ fontSize: 12, fill: '#9CA3AF' }} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
-                <Area type="monotone" dataKey="actions" name="Hoạt động học" stroke="#2563EB" strokeWidth={2} fillOpacity={1} fill="url(#colorUsers)" />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-line)" />
+                <XAxis dataKey="name" tick={axisTick} axisLine={false} tickLine={false} dy={10} />
+                <YAxis tick={axisTick} axisLine={false} tickLine={false} />
+                <Tooltip cursor={{ stroke: 'var(--color-line)' }} contentStyle={tooltipStyle} />
+                <Area
+                  type="monotone"
+                  dataKey="actions"
+                  name="Hoạt động học"
+                  stroke="var(--color-cyan)"
+                  strokeWidth={2}
+                  fill="var(--color-cyan-soft)"
+                  fillOpacity={1}
+                />
               </AreaChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
-          <h3 className="text-lg font-bold text-gray-900 mb-4">Nguồn dữ liệu dashboard</h3>
-          <p className="text-sm leading-6 text-gray-600">
+        <div className={cardClass}>
+          <h2 className="text-base font-medium text-[var(--color-ink)]">Nguồn số liệu</h2>
+          <p className="mt-2 text-sm leading-6 text-[var(--color-secondary)]">
             Biểu đồ bên cạnh phản ánh hoạt động học tập được lưu trong hệ thống, không phải lượt xem trang.
           </p>
-          <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
+          <div className="mt-4 rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface-hover)] p-3 text-xs leading-5 text-[var(--color-secondary)]">
             Chưa ghi nhận lượt xem trang và hiệu suất API. Phần ghi nhận chờ thống nhất thời hạn lưu dữ liệu.
           </div>
-          <div className="mt-5 border-t border-gray-100 pt-4">
-            <p className="text-xs text-gray-500">Lượt tạo lộ trình AI hôm nay</p>
-            <p className="mt-1 text-xl font-bold text-gray-900">{stats.summary.aiRequestsToday.toLocaleString()}</p>
-            <Link href="/admin/analytics" className="mt-2 inline-block text-xs font-semibold text-blue-600 hover:underline">Mở thống kê chi tiết →</Link>
+          <div className="mt-6 border-t border-[var(--color-line)] pt-4">
+            <p className="text-xs text-[var(--color-muted)]">Lượt tạo lộ trình AI hôm nay</p>
+            <p className="mt-1 text-xl font-medium text-[var(--color-ink)]">{stats.summary.aiRequestsToday.toLocaleString()}</p>
+            <Link href="/admin/analytics" className={`${linkClass} mt-2 inline-block`}>Mở phân tích chi tiết</Link>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* CHARTS ROW 2 */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        
-        {/* AI Requests Bar Chart */}
-        <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
-          <div className="flex items-center gap-3 mb-6">
-            <h3 className="text-lg font-bold text-gray-900">Yêu cầu AI hôm nay</h3>
-          </div>
-          <div className="h-56 w-full">
+      <section aria-label="Yêu cầu AI và hoạt động gần đây" className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <div className={cardClass}>
+          <h2 className="text-base font-medium text-[var(--color-ink)]">Yêu cầu AI hôm nay</h2>
+          <div className="mt-6 h-56 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={stats.aiRequestsData} margin={{ top: 0, right: 0, left: -25, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
-                <XAxis dataKey="time" tick={{ fontSize: 12, fill: '#9CA3AF' }} axisLine={false} tickLine={false} dy={10} />
-                <YAxis tick={{ fontSize: 12, fill: '#9CA3AF' }} axisLine={false} tickLine={false} />
-                <Tooltip cursor={{ fill: '#F3F4F6' }} contentStyle={{ borderRadius: '8px', border: 'none' }} />
-                <Bar dataKey="reqs" fill="#0EA5E9" radius={[2, 2, 0, 0]} barSize={16} />
-              </BarChart>
+              <AreaChart data={stats.aiRequestsData} margin={{ top: 0, right: 0, left: -25, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-line)" />
+                <XAxis dataKey="time" tick={axisTick} axisLine={false} tickLine={false} dy={10} />
+                <YAxis tick={axisTick} axisLine={false} tickLine={false} />
+                <Tooltip cursor={{ stroke: 'var(--color-line)' }} contentStyle={tooltipStyle} />
+                <Area
+                  type="monotone"
+                  dataKey="reqs"
+                  name="Yêu cầu AI"
+                  stroke="var(--color-violet)"
+                  strokeWidth={2}
+                  fill="var(--color-violet-soft)"
+                  fillOpacity={1}
+                />
+              </AreaChart>
             </ResponsiveContainer>
           </div>
         </div>
 
-        {/* Recent Activity Log */}
-        <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
+        <div className={cardClass}>
           <div className="mb-6 flex items-center justify-between gap-3">
-            <h3 className="text-lg font-bold text-gray-900">Hoạt động học gần đây</h3>
-            <Link href="/admin/analytics" className="text-xs font-semibold text-blue-600 hover:underline">Chi tiết →</Link>
+            <h2 className="text-base font-medium text-[var(--color-ink)]">Hoạt động học gần đây</h2>
+            <Link href="/admin/analytics" className={linkClass}>Chi tiết</Link>
           </div>
-          <div className="space-y-5">
+          <div className="space-y-4">
             {stats.activityLogs.map((log, index) => (
               <div key={index} className="flex gap-3">
-                <div className="w-2 h-2 rounded-full bg-blue-500 mt-1.5 shrink-0"></div>
-                <div>
-                  <p className="text-sm text-gray-700">{log.message}</p>
-                  <p className="text-[11px] text-gray-400 mt-0.5">{new Date(log.time).toLocaleString()}</p>
+                <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--color-muted)]" />
+                <div className="min-w-0">
+                  <p className="text-sm text-[var(--color-secondary)]">{log.message}</p>
+                  <p className="mt-0.5 font-mono text-[11px] text-[var(--color-muted)]">{new Date(log.time).toLocaleString()}</p>
                 </div>
               </div>
             ))}
           </div>
         </div>
-
-      </div>
-
+      </section>
     </div>
   );
 }
