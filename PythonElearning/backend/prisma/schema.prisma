@@ -4,7 +4,7 @@ generator client {
 
 datasource db {
   provider = "sqlserver"
-  //url      = env("DATABASE_URL")
+  url      = env("DATABASE_URL")
 }
 
 model AIGenerations {
@@ -50,34 +50,36 @@ model Chapters {
 }
 
 model Courses {
-  CourseID             Int                    @id(map: "PK__Courses__C92D7187EAE8B0E8") @default(autoincrement())
-  InstructorID         Int
-  CategoryID           Int
-  Title                String                 @db.NVarChar(200)
-  Description          String?                @db.NVarChar(Max)
-  Status               String                 @default("Draft", map: "DF__Courses__Status__2C3393D0") @db.NVarChar(50)
-  CreatedAt            DateTime               @default(now(), map: "DF__Courses__Created__2D27B809")
-  Chapters             Chapters[]
-  Categories           Categories             @relation(fields: [CategoryID], references: [CategoryID], onUpdate: NoAction, map: "FK_Courses_Category")
-  Users                Users                  @relation(fields: [InstructorID], references: [UserID], onUpdate: NoAction, map: "FK_Courses_Instructor")
-  Enrollments          Enrollments[]
-  KnowledgeTopics      KnowledgeTopics[]
-  LearningActivities   LearningActivities[]
-  LearningPaths        LearningPaths[]
-  LearningProfiles     LearningProfiles[]
+  CourseID              Int                     @id(map: "PK__Courses__C92D7187EAE8B0E8") @default(autoincrement())
+  InstructorID          Int
+  CategoryID            Int
+  Title                 String                  @db.NVarChar(200)
+  Description           String?                 @db.NVarChar(Max)
+  Status                String                  @default("Draft", map: "DF__Courses__Status__2C3393D0") @db.NVarChar(50)
+  CreatedAt             DateTime                @default(now(), map: "DF__Courses__Created__2D27B809")
+  Chapters              Chapters[]
+  Categories            Categories              @relation(fields: [CategoryID], references: [CategoryID], onUpdate: NoAction, map: "FK_Courses_Category")
+  Users                 Users                   @relation(fields: [InstructorID], references: [UserID], onUpdate: NoAction, map: "FK_Courses_Instructor")
+  Enrollments           Enrollments[]
+  KnowledgeTopics       KnowledgeTopics[]
+  LearningActivities    LearningActivities[]
+  LearningPaths         LearningPaths[]
+  LearningProfiles      LearningProfiles[]
   QuestionBankQuestions QuestionBankQuestions[]
-  StudentLearningStats StudentLearningStats[]
+  StudentLearningStats  StudentLearningStats[]
 }
 
 model Enrollments {
-  EnrollmentID    Int      @id(map: "PK__Enrollme__7F6877FB5757DD3A") @default(autoincrement())
-  UserID          Int
-  CourseID        Int
-  EnrolledAt      DateTime @default(dbgenerated("sysdatetime()"), map: "DF__Enrollmen__Enrol__4E88ABD4")
-  ProgressPercent Decimal  @default(0.00, map: "DF__Enrollmen__Progr__4F7CD00D") @db.Decimal(5, 2)
-  Status          String   @default("Pending", map: "DF__Enrollmen__Statu__607251E5") @db.NVarChar(20)
-  Courses         Courses  @relation(fields: [CourseID], references: [CourseID], onUpdate: NoAction, map: "FK_Enrollments_Course")
-  Users           Users    @relation(fields: [UserID], references: [UserID], onUpdate: NoAction, map: "FK_Enrollments_User")
+  EnrollmentID       Int       @id(map: "PK__Enrollme__7F6877FB5757DD3A") @default(autoincrement())
+  UserID             Int
+  CourseID           Int
+  EnrolledAt         DateTime  @default(dbgenerated("sysdatetime()"), map: "DF__Enrollmen__Enrol__4E88ABD4")
+  ProgressPercent    Decimal   @default(0.00, map: "DF__Enrollmen__Progr__4F7CD00D") @db.Decimal(5, 2)
+  Status             String    @default("Pending", map: "DF__Enrollmen__Statu__607251E5") @db.NVarChar(20)
+  CompletedAt        DateTime?
+  CompletionSnapshot String?   @db.NVarChar(Max)
+  Courses            Courses   @relation(fields: [CourseID], references: [CourseID], onUpdate: NoAction, map: "FK_Enrollments_Course")
+  Users              Users     @relation(fields: [UserID], references: [UserID], onUpdate: NoAction, map: "FK_Enrollments_User")
 
   @@unique([UserID, CourseID], map: "UQ_Enrollments_User_Course")
 }
@@ -125,11 +127,11 @@ model QuestionBankQuestions {
   CourseID               Int
   QuestionType           String   @db.NVarChar(50)
   Content                String   @db.NVarChar(Max)
-  Points                 Decimal  @default(1.00) @db.Decimal(5, 2)
+  Points                 Decimal  @default(1.00, map: "DF_QuestionBankQuestions_Points") @db.Decimal(5, 2)
   Explanation            String?  @db.NVarChar(Max)
   OptionsJSON            String   @db.NVarChar(Max)
-  CreatedAt              DateTime @default(dbgenerated("sysdatetime()"))
-  UpdatedAt              DateTime @default(dbgenerated("sysdatetime()"))
+  CreatedAt              DateTime @default(dbgenerated("sysdatetime()"), map: "DF_QuestionBankQuestions_CreatedAt")
+  UpdatedAt              DateTime @default(dbgenerated("sysdatetime()"), map: "DF_QuestionBankQuestions_UpdatedAt")
   Courses                Courses  @relation(fields: [CourseID], references: [CourseID], onDelete: Cascade, onUpdate: NoAction, map: "FK_QuestionBankQuestions_Courses")
 
   @@index([CourseID], map: "IX_QuestionBankQuestions_CourseID")
@@ -209,7 +211,6 @@ model Lessons {
   LessonID           Int                  @id(map: "PK__Lessons__B084ACB06AF37D48") @default(autoincrement())
   ChapterID          Int
   Title              String               @db.NVarChar(200)
-  Status             String               @default("Draft", map: "DF_Lessons_Status") @db.NVarChar(50)
   OrderIndex         Int                  @default(0)
   ArticleContent     String?              @db.NVarChar(Max)
   Difficulty         String?              @db.NVarChar(50)
@@ -221,6 +222,7 @@ model Lessons {
   VideoUrl           String?              @db.NVarChar(500)
   Objectives         String?              @db.NVarChar(Max)
   CodeExample        String?              @db.NVarChar(Max)
+  Status             String               @default("N'Draft'", map: "DF_Lessons_Status") @db.NVarChar(50)
   Exercises          Exercises[]
   LearningActivities LearningActivities[]
   LearningPathItems  LearningPathItems[]
@@ -318,17 +320,17 @@ model SystemLogs {
 }
 
 model TestAttempts {
-  AttemptID   Int           @id(map: "PK__TestAtte__891A6886D5F3A2A9") @default(autoincrement())
-  UserID      Int
-  ExerciseID  Int
-  StartTime   DateTime
-  EndTime     DateTime?
-  TotalScore  Decimal       @default(0.00, map: "DF__TestAttem__Total__6B24EA82") @db.Decimal(5, 2)
-  InstructorFeedback String? @db.NVarChar(Max)
-  GradingStatus String? @db.NVarChar(20)
-  Submissions Submissions[]
-  Exercises   Exercises     @relation(fields: [ExerciseID], references: [ExerciseID], onUpdate: NoAction, map: "FK_TestAttempts_Exercise")
-  Users       Users         @relation(fields: [UserID], references: [UserID], onUpdate: NoAction, map: "FK_TestAttempts_User")
+  AttemptID          Int           @id(map: "PK__TestAtte__891A6886D5F3A2A9") @default(autoincrement())
+  UserID             Int
+  ExerciseID         Int
+  StartTime          DateTime
+  EndTime            DateTime?
+  TotalScore         Decimal       @default(0.00, map: "DF__TestAttem__Total__6B24EA82") @db.Decimal(5, 2)
+  InstructorFeedback String?       @db.NVarChar(Max)
+  GradingStatus      String?       @db.NVarChar(20)
+  Submissions        Submissions[]
+  Exercises          Exercises     @relation(fields: [ExerciseID], references: [ExerciseID], onUpdate: NoAction, map: "FK_TestAttempts_Exercise")
+  Users              Users         @relation(fields: [UserID], references: [UserID], onUpdate: NoAction, map: "FK_TestAttempts_User")
 }
 
 model TestQuestions {

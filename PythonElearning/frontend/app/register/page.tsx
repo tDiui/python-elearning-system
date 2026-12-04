@@ -2,14 +2,14 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation'; // Dùng để chuyển trang
+import { useRouter } from 'next/navigation';
+import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 
 export default function RegisterPage() {
   const router = useRouter();
-  
-  // 1. State lưu trữ dữ liệu người dùng nhập
+
   const [formData, setFormData] = useState({
     firstName: '',
     lastName: '',
@@ -19,27 +19,23 @@ export default function RegisterPage() {
     confirmPassword: ''
   });
 
-  // State lưu trạng thái loading và thông báo lỗi/thành công
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
 
-  // 2. Hàm cập nhật dữ liệu khi gõ phím
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
-  // 3. Hàm xử lý khi bấm nút "Tạo tài khoản"
   const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault(); // Ngăn trình duyệt tự reload trang
+    e.preventDefault();
 
     if (!formData.studentId.trim()) {
-      setMessage({ type: 'error', text: 'Vui lòng nhập mã sinh viên!' });
+      setMessage({ type: 'error', text: 'Vui lòng nhập mã sinh viên' });
       return;
     }
-    
-    // Kiểm tra mật khẩu khớp nhau
+
     if (formData.password !== formData.confirmPassword) {
-      setMessage({ type: 'error', text: 'Mật khẩu xác nhận không khớp!' });
+      setMessage({ type: 'error', text: 'Mật khẩu xác nhận không khớp' });
       return;
     }
 
@@ -47,7 +43,6 @@ export default function RegisterPage() {
     setMessage({ type: '', text: '' });
 
     try {
-      // GỌI API BACKEND NODE.JS
       const response = await fetch('http://localhost:5000/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -63,7 +58,7 @@ export default function RegisterPage() {
       const data = await response.json();
 
       if (data.success) {
-        setMessage({ type: 'success', text: 'Đăng ký thành công! Đang chuyển trang...' });
+        setMessage({ type: 'success', text: 'Đăng ký thành công, đang chuyển trang...' });
         const returnUrl = sessionStorage.getItem('enrollment-return-url');
         const loginPath = returnUrl?.startsWith('/student/') && !returnUrl.startsWith('//')
           ? `/login?returnUrl=${encodeURIComponent(returnUrl)}`
@@ -76,53 +71,44 @@ export default function RegisterPage() {
       }
     } catch (error) {
       console.error(error);
-      setMessage({ type: 'error', text: 'Không thể kết nối đến máy chủ Backend!' });
+      setMessage({ type: 'error', text: 'Không thể kết nối đến máy chủ' });
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-[#F8FAFC] p-4 relative">
-      <div className="bg-white p-8 rounded-3xl shadow-[0_2px_20px_rgb(0,0,0,0.04)] w-full max-w-md border border-gray-100">
-        
-        <Link href="/login" className="inline-flex items-center text-sm font-medium text-indigo-600 hover:text-indigo-700 mb-6">
-          <span className="mr-1">←</span> Quay lại đăng nhập
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--color-page)] p-4">
+      <div className="w-full max-w-md rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-8 shadow-sm">
+        <Link href="/login" className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-[var(--color-accent)] hover:text-[var(--color-accent-hover)]">
+          <ArrowLeft size={16} strokeWidth={1.5} aria-hidden="true" />
+          Quay lại đăng nhập
         </Link>
-        
-        <h1 className="text-2xl font-bold text-gray-900 mb-1">Tạo tài khoản</h1>
-        <p className="text-sm text-gray-500 mb-6">Đăng ký để bắt đầu học Python với AI.</p>
 
-        {/* Hiển thị thông báo (Lỗi màu đỏ, Thành công màu xanh) */}
+        <h1 className="mb-1 text-2xl font-medium text-[var(--color-ink)]">Tạo tài khoản</h1>
+        <p className="mb-6 text-sm text-[var(--color-muted)]">Đăng ký để bắt đầu học Python</p>
+
         {message.text && (
-          <div className={`p-3 rounded-lg text-sm mb-4 font-medium ${message.type === 'error' ? 'bg-red-50 text-red-600' : 'bg-green-50 text-green-600'}`}>
+          <div className={`mb-4 rounded-[var(--radius-control)] p-3 text-sm ${message.type === 'error' ? 'bg-red-50 text-red-700' : 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]'}`}>
             {message.text}
           </div>
         )}
 
-        {/* Thêm onSubmit vào form */}
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div className="flex gap-4">
             <Input label="Họ" name="firstName" value={formData.firstName} onChange={handleChange} required maxLength={100} />
             <Input label="Tên" name="lastName" value={formData.lastName} onChange={handleChange} required maxLength={100} />
           </div>
-          
+
           <Input label="Email" type="email" name="email" value={formData.email} onChange={handleChange} required maxLength={150} />
           <Input label="Mã sinh viên" name="studentId" value={formData.studentId} onChange={handleChange} required maxLength={50} />
           <Input label="Mật khẩu" type="password" name="password" value={formData.password} onChange={handleChange} required minLength={6} maxLength={128} />
           <Input label="Xác nhận mật khẩu" type="password" name="confirmPassword" value={formData.confirmPassword} onChange={handleChange} required minLength={6} maxLength={128} />
 
-          <div className="mt-2">
-            {/* Đổi type thành submit và thêm hiệu ứng Loading */}
-            <Button type="submit" fullWidth disabled={loading}>
-              {loading ? 'Đang xử lý...' : 'Tạo tài khoản'}
-            </Button>
-          </div>
+          <Button type="submit" fullWidth disabled={loading}>
+            {loading ? 'Đang xử lý...' : 'Tạo tài khoản'}
+          </Button>
         </form>
-      </div>
-
-      <div className="absolute bottom-6 right-6 w-10 h-10 bg-gray-900 rounded-full flex items-center justify-center text-white font-bold cursor-pointer hover:bg-gray-800 transition-colors shadow-lg">
-        ?
       </div>
     </div>
   );

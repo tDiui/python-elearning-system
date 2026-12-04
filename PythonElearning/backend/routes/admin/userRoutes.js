@@ -22,6 +22,7 @@ const {
 } = require('../../controllers/admin/courseController');
 const { getAnalytics, getAnalyticsDetails } = require('../../controllers/admin/analyticsController');
 const { getSystemSettings, updateSystemSettings } = require('../../controllers/admin/settingsController');
+const { listBackups, createBackup, restoreBackup } = require('../../controllers/admin/backupController');
 
 router.get('/dashboard', verifyToken, requireAdmin, getAdminDashboard);
 router.use(verifyToken, requireAdmin);
@@ -29,6 +30,9 @@ router.get('/analytics', getAnalytics);
 router.get('/analytics/details', getAnalyticsDetails);
 router.get('/settings', getSystemSettings);
 router.put('/settings', updateSystemSettings);
+router.get('/system/backups', listBackups);
+router.post('/system/backup', createBackup);
+router.post('/system/restore', restoreBackup);
 router.get('/courses', getManagementData);
 router.post('/courses', createCourse);
 router.put('/courses/:id', updateCourse);

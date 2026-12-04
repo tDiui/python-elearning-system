@@ -1,7 +1,17 @@
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
 const { PrismaClient } = require('@prisma/client');
-const JWT_SECRET = process.env.JWT_SECRET || 'pylearn_secret_key_2026';
+if (!process.env.JWT_SECRET) {
+  throw new Error('JWT_SECRET chưa được cấu hình trong biến môi trường.');
+}
+const JWT_SECRET = process.env.JWT_SECRET;
 const prisma = new PrismaClient();
+
+const getTokenVersion = (passwordHash = '') => crypto
+  .createHash('sha256')
+  .update(String(passwordHash))
+  .digest('hex')
+  .slice(0, 16);
 
 const normalizeRoleName = (roleName = '') => String(roleName)
   .trim()
@@ -38,12 +48,17 @@ const verifyToken = async (req, res, next) => {
       select: {
         UserID: true,
         IsActive: true,
+        PasswordHash: true,
         Roles: { select: { RoleName: true } }
       }
     });
 
     if (!user || !user.IsActive) {
       return res.status(401).json({ success: false, message: 'Tài khoản không tồn tại hoặc đã bị khóa.' });
+    }
+
+    if (decoded.tokenVersion !== getTokenVersion(user.PasswordHash)) {
+      return res.status(401).json({ success: false, message: 'Token đã bị vô hiệu hóa. Vui lòng đăng nhập lại.' });
     }
 
     req.user = { ...decoded, userId: user.UserID, role: user.Roles.RoleName };

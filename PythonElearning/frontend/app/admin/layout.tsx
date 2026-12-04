@@ -7,11 +7,11 @@ import { BarChart3, BookOpen, LayoutDashboard, Settings, Users } from 'lucide-re
 import AccountMenu from '../../components/AccountMenu';
 
 const adminNavigation = [
-  { label: 'Dashboard', href: '/admin/dashboard', available: true, Icon: LayoutDashboard },
-  { label: 'Users', href: '/admin/users', available: true, Icon: Users },
-  { label: 'Courses', href: '/admin/courses', available: true, Icon: BookOpen },
-  { label: 'Analytics', href: '/admin/analytics', available: true, Icon: BarChart3 },
-  { label: 'Settings', href: '/admin/settings', available: true, Icon: Settings }
+  { label: 'Tổng quan', href: '/admin/dashboard', available: true, Icon: LayoutDashboard },
+  { label: 'Người dùng', href: '/admin/users', available: true, Icon: Users },
+  { label: 'Khóa học', href: '/admin/courses', available: true, Icon: BookOpen },
+  { label: 'Phân tích', href: '/admin/analytics', available: true, Icon: BarChart3 },
+  { label: 'Cài đặt', href: '/admin/settings', available: true, Icon: Settings }
 ];
 
 const normalizeRole = (role: string) => role
@@ -57,75 +57,69 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 
   if (authSnapshot === 'loading' || isInvalid) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] text-sm font-medium text-gray-500">
+      <div className="flex min-h-screen items-center justify-center bg-[var(--color-page)] text-sm font-medium text-[var(--color-secondary)]">
         Đang xác thực quyền quản trị...
       </div>
     );
   }
 
   return (
-    <div className="flex h-screen bg-[#F8FAFC]">
-      <aside className="z-10 flex w-64 shrink-0 flex-col justify-between border-r border-gray-100 bg-white">
+    <div className="flex h-screen bg-[var(--color-page)]">
+      <aside className="z-10 flex w-64 shrink-0 flex-col justify-between border-r border-[var(--color-line)] bg-[var(--color-surface)]">
         <div>
-          <div className="flex h-16 items-center border-b border-gray-50 px-6">
-            <div className="mr-3 flex h-8 w-8 items-center justify-center rounded-lg bg-blue-600 text-sm font-bold text-white">
+          <div className="flex h-16 items-center border-b border-[var(--color-line)] px-6">
+            <div className="mr-3 flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] bg-[var(--color-admin)] text-sm font-medium text-white">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path d="M12 2L2 7L12 12L22 7L12 2Z" fill="white" />
                 <path d="M2 12L12 17L22 12" stroke="white" strokeWidth="2" />
                 <path d="M2 17L12 22L22 17" stroke="white" strokeWidth="2" />
               </svg>
             </div>
-            <span className="text-lg font-bold tracking-tight text-gray-900">PyLearn AI</span>
+            <span className="text-base font-medium text-[var(--color-ink)]">PyLearn AI</span>
           </div>
-          <nav aria-label="Admin navigation" className="mt-4 flex flex-col gap-1 px-3">
+          <nav aria-label="Điều hướng quản trị" className="mt-4 flex flex-col gap-1 px-3">
             {adminNavigation.map((item) => item.available ? (
               <Link
                 key={item.href}
                 href={item.href}
                 aria-current={pathname === item.href ? 'page' : undefined}
-                className={`rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                className={`flex items-center gap-3 rounded-[var(--radius-control)] px-3 py-2 text-sm font-medium transition-colors ${
                   pathname === item.href
-                    ? 'bg-blue-50 text-blue-600'
-                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                    ? 'bg-[var(--color-admin-soft)] text-[var(--color-admin)]'
+                    : 'text-[var(--color-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-ink)]'
                 }`}
               >
-                <item.Icon size={18} className="mr-3 inline-block align-middle" />
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+                  <item.Icon size={18} strokeWidth={1.5} aria-hidden="true" />
+                </span>
                 {item.label}
               </Link>
             ) : (
-              <span key={item.href} aria-disabled="true" className="cursor-not-allowed rounded-lg px-3 py-2.5 text-sm font-medium text-gray-300">
-                <item.Icon size={18} className="mr-3 inline-block align-middle" />
+              <span key={item.href} aria-disabled="true" className="flex cursor-not-allowed items-center gap-3 rounded-[var(--radius-control)] px-3 py-2 text-sm font-medium text-[var(--color-muted)]">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+                  <item.Icon size={18} strokeWidth={1.5} aria-hidden="true" />
+                </span>
                 {item.label}
               </span>
             ))}
           </nav>
         </div>
-        <div className="border-t border-gray-100 p-4">
-          <div className="flex items-center gap-3 border-t border-gray-100 px-2 pt-4">
-            <AccountMenu
-              fullName={userName}
-              roleLabel="Quản trị viên"
-              avatarClassName="bg-blue-600 text-white"
-              menuPlacement="top-start"
-            />
-            <div className="min-w-0">
-              <p className="truncate text-sm font-bold text-gray-900">{userName}</p>
-              <p className="text-[11px] font-medium text-gray-500">Admin</p>
-            </div>
-          </div>
+        <div className="border-t border-[var(--color-line)] px-6 py-4">
+          <p className="truncate text-sm font-medium text-[var(--color-ink)]">{userName}</p>
+          <p className="text-[11px] font-medium text-[var(--color-admin)]">Quản trị viên</p>
         </div>
       </aside>
 
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="flex h-16 shrink-0 items-center justify-between border-b border-gray-100 bg-white px-8">
-          <p className="text-sm font-medium text-gray-500">Quản trị hệ thống</p>
+        <header className="flex h-16 shrink-0 items-center justify-between border-b border-[var(--color-line)] bg-[var(--color-surface)] px-8">
+          <p className="text-sm font-medium text-[var(--color-secondary)]">Quản trị hệ thống</p>
           <AccountMenu
             fullName={userName}
             roleLabel="Quản trị viên"
-            avatarClassName="bg-sky-500 text-white"
+            avatarClassName="bg-[var(--color-admin)] text-white"
           />
         </header>
-        <div className="flex-1 overflow-y-auto p-6 md:p-8">{children}</div>
+        <div className="flex-1 overflow-y-auto bg-[var(--color-page)] p-8">{children}</div>
       </main>
     </div>
   );

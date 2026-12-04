@@ -3,6 +3,7 @@ const fs = require('fs');
 const prisma = new PrismaClient();
 const { updateTopicProgress } = require('../../services/learningProgressService');
 const { getLessonSlidePath } = require('../../utils/lessonSlides');
+const { evaluateCourseCompletion, getCompletedCourseIds, syncCourseCompletion } = require('../../utils/courseCompletion');
 
 const getUploadedSlideAsset = (slideUrl) => {
   if (typeof slideUrl !== 'string') return null;
@@ -160,6 +161,8 @@ const getDashboardData = async (req, res) => {
       })
     ]);
 
+    const completedCourseIds = await getCompletedCourseIds(prisma, userId);
+
     if (requestedCourseId && !activeEnrollment) {
       return res.status(403).json({
         success: false,
@@ -210,6 +213,7 @@ const getDashboardData = async (req, res) => {
     let learningPathTitle = null;
     let learningPathSource = null;
     let hasLearningActivity = false;
+    let courseCompletion = null;
 
     if (activeEnrollment?.Courses) {
       const course = activeEnrollment.Courses;
@@ -291,6 +295,11 @@ const getDashboardData = async (req, res) => {
         nextLessonId: nextLesson?.LessonID || null
       };
 
+      courseCompletion = await evaluateCourseCompletion(prisma, userId, course.CourseID);
+      currentCourse.completed = courseCompletion.completed;
+      currentCourse.completedAt = courseCompletion.completedAt;
+      currentCourse.courseCompletion = courseCompletion.requirements;
+
       if (activePath) {
         learningPathTitle = activePath.Title || 'Lộ trình học tập cá nhân hóa';
         learningPathSource = activePath.AIGenerations.Status === 'Fallback_Used' ? 'Fallback' : 'AI';
@@ -348,8 +357,13 @@ const getDashboardData = async (req, res) => {
       notificationCount: unreadNotifications || 0,
       availableCourses: availableEnrollments.map((enrollment) => ({
         id: enrollment.CourseID,
-        title: enrollment.Courses.Title
+        title: enrollment.Courses.Title,
+        completed: completedCourseIds.has(enrollment.CourseID)
       })),
+      completedCourses: availableEnrollments
+        .filter((enrollment) => completedCourseIds.has(enrollment.CourseID))
+        .map((enrollment) => ({ id: enrollment.CourseID, title: enrollment.Courses.Title })),
+      completedCoursesCount: completedCourseIds.size,
       currentCourse,
       learningPath,
       learningPathTitle,
@@ -484,6 +498,7 @@ const getCourseData = async (req, res) => {
     });
 
     const nextLesson = allLessons.find(lesson => lesson.LessonID === firstIncompleteId);
+    const completion = await evaluateCourseCompletion(prisma, studentId, course.CourseID);
     const courseData = {
       id: course.CourseID,
       title: course.Title,
@@ -492,8 +507,11 @@ const getCourseData = async (req, res) => {
       instructorName: course.Users?.FullName || course.Users?.Email || "Chưa cập nhật",
       instructorAvatar: (course.Users?.FullName || course.Users?.Email || "GV").substring(0, 2).toUpperCase(),
       totalLessons: totalLessons,
-      totalExercises: 0,
-      totalQuizzes: 0,
+      totalExercises: completion.requirements.exercises.total,
+      totalQuizzes: completion.requirements.quizzes.total,
+      completed: completion.completed,
+      completedAt: completion.completedAt,
+      courseCompletion: completion.requirements,
       totalHours: String(Math.max(1, Math.ceil(allLessons.reduce((total, lesson) => total + (lesson.DurationMinutes || 0), 0) / 60))),
       availableCourses,
       progressPercent,
@@ -520,7 +538,7 @@ const getCourseData = async (req, res) => {
 const getProfileData = async (req, res) => {
   try {
     const userId = req.user.userId;
-    const [topicProgress, learningStats, activities] = await Promise.all([
+    const [topicProgress, learningStats, activities, completedCourseIds] = await Promise.all([
       prisma.studentTopicProgress.findMany({
         where: { UserID: userId },
         include: {
@@ -542,7 +560,8 @@ const getProfileData = async (req, res) => {
         orderBy: { CreatedAt: 'desc' },
         take: 5000,
         select: { CreatedAt: true, TimeSpentSeconds: true, Score: true }
-      })
+      }),
+      getCompletedCourseIds(prisma, userId)
     ]);
 
     const average = (values) => values.length
@@ -632,6 +651,7 @@ const getProfileData = async (req, res) => {
       : `${Math.round(totalStudySeconds / 60)} phút`;
 
     const profileData = {
+      coursesCompleted: completedCourseIds.size,
       overallMastery: Number(overallMastery.toFixed(2)),
       masteryLevel: overallMastery >= 80
         ? 'Thành thạo'
@@ -1111,10 +1131,11 @@ const completeLesson = async (req, res) => {
       };
     });
 
+    const courseCompletion = await syncCourseCompletion(prisma, req.user.userId, courseId);
     return res.json({
       success: true,
       message: 'Đã đánh dấu bài học hoàn thành.',
-      data: progress
+      data: { ...progress, courseCompletion }
     });
   } catch (error) {
     console.error('Lỗi hoàn thành bài học:', error);
@@ -1190,16 +1211,17 @@ const getExerciseDetail = async (req, res) => {
           select: {
             TopicName: true,
             CourseID: true,
-            Courses: { select: { Status: true } }
+            Courses: { select: { Status: true, Title: true } }
           }
         },
         Lessons: {
           select: {
             Status: true,
+            Title: true,
             Chapters: {
               select: {
                 CourseID: true,
-                Courses: { select: { Status: true } }
+                Courses: { select: { Status: true, Title: true } }
               }
             }
           }
@@ -1232,17 +1254,64 @@ const getExerciseDetail = async (req, res) => {
       try { testCases = JSON.parse(exercise.TestCases); } catch (e) { console.error("Lỗi parse TestCases"); }
     }
 
+    let practiceConfig = {};
+    if (exercise.QuizConfig) {
+      try {
+        practiceConfig = JSON.parse(exercise.QuizConfig) || {};
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+      }
+    }
+    const subtype = ['code', 'multipleChoice', 'theory'].includes(practiceConfig.subtype)
+      ? practiceConfig.subtype
+      : 'code';
+    const studentQuestions = Array.isArray(practiceConfig.questions)
+      ? practiceConfig.questions.map((question) => ({
+          id: String(question?.id ?? ''),
+          text: typeof question?.text === 'string' ? question.text : '',
+          points: Number(question?.points) || 0,
+          options: Array.isArray(question?.options)
+            ? question.options.map((option) => ({
+                id: String(option?.id ?? ''),
+                text: typeof option?.text === 'string' ? option.text : ''
+              }))
+            : []
+        }))
+      : [];
+
+    const visibleTestCases = Array.isArray(testCases)
+      ? testCases
+          .filter((testCase) => testCase?.hidden !== true)
+          .map((testCase) => ({
+            input: typeof testCase?.input === 'string' ? testCase.input : '',
+            expected: typeof testCase?.expected === 'string' ? testCase.expected : (typeof testCase?.expectedOutput === 'string' ? testCase.expectedOutput : ''),
+            expectedOutput: typeof testCase?.expectedOutput === 'string' ? testCase.expectedOutput : (typeof testCase?.expected === 'string' ? testCase.expected : ''),
+            hidden: testCase?.hidden === true
+          }))
+      : [];
+
     const data = {
       id: exercise.ExerciseID,
       courseId: exercise.Lessons?.Chapters?.CourseID || exercise.KnowledgeTopics?.CourseID || null,
       title: exercise.Title,
       topicName: exercise.KnowledgeTopics?.TopicName || "General",
       type: exercise.Type || "Exercise",
+      subtype,
+      questions: studentQuestions,
       difficultyLevel: exercise.DifficultyLevel,
       content: exercise.Content || "Đề bài đang cập nhật",
+      description: exercise.Content || "Đề bài đang cập nhật",
       starterCode: exercise.StarterCode || "# Write your solution here\n\n",
+      initialCode: exercise.StarterCode || "# Write your solution here\n\n",
       hints: exercise.Hints,
-      testCases: testCases // Trả về mảng test cases để vẽ cột phải
+      maxScore: exercise.MaxScore || 10,
+      lessonTitle: exercise.Lessons?.Title || '',
+      courseTitle: exercise.Lessons?.Chapters?.Courses?.Title || exercise.KnowledgeTopics?.Courses?.Title || '',
+      rubric: [],
+      openAt: typeof practiceConfig.openAt === 'string' && practiceConfig.openAt ? practiceConfig.openAt : null,
+      closeAt: typeof practiceConfig.closeAt === 'string' && practiceConfig.closeAt ? practiceConfig.closeAt : null,
+      gradingMode: practiceConfig.gradingMode === 'manual' ? 'manual' : 'auto',
+      testCases: visibleTestCases
     };
 
     res.status(200).json({ success: true, data });
@@ -1479,6 +1548,17 @@ const getStudentQuiz = async (req, res) => {
     const lastScore = Number(lastAttempt?.TotalScore) || 0;
     const gradingStatus = lastAttempt?.GradingStatus || 'Published';
 
+    const openAt = typeof config.openAt === 'string' && config.openAt ? config.openAt : null;
+    const closeAt = typeof config.closeAt === 'string' && config.closeAt ? config.closeAt : null;
+    const gradingMode = config.gradingMode === 'manual' ? 'manual' : 'auto';
+    const now = Date.now();
+    if (openAt && now < new Date(openAt).getTime()) {
+      return res.status(403).json({ success: false, message: 'Bài kiểm tra chưa đến thời gian mở. Vui lòng quay lại sau.', code: 'E1' });
+    }
+    if (closeAt && now > new Date(closeAt).getTime()) {
+      return res.status(403).json({ success: false, message: 'Bài kiểm tra đã quá thời gian đóng.', code: 'E2' });
+    }
+
     res.status(200).json({
       success: true,
       data: {
@@ -1492,6 +1572,9 @@ const getStudentQuiz = async (req, res) => {
         maxAttempts,
         attemptCount,
         remainingAttempts,
+        openAt,
+        closeAt,
+        gradingMode,
         lastAttempt: lastAttempt ? {
           attemptId: lastAttempt.AttemptID,
           scoreEarned: lastScore,
@@ -1509,6 +1592,15 @@ const getStudentQuiz = async (req, res) => {
                 id: String(option.id),
                 text: option.text
               }))
+            : [],
+          starterCode: question.type === 'code' && typeof question.starterCode === 'string' ? question.starterCode : undefined,
+          testCases: question.type === 'code' && Array.isArray(question.testCases)
+            ? question.testCases
+                .filter((testCase) => testCase?.hidden !== true)
+                .map((testCase) => ({
+                  input: typeof testCase?.input === 'string' ? testCase.input : '',
+                  expectedOutput: typeof testCase?.expected === 'string' ? testCase.expected : ''
+                }))
             : []
         }))
       }
@@ -1558,6 +1650,7 @@ const submitStudentQuiz = async (req, res) => {
             LessonID: true,
             TopicID: true,
             MaxScore: true,
+            TimeLimitMinutes: true,
             QuizConfig: true,
             Lessons: {
               select: {
@@ -1576,6 +1669,16 @@ const submitStudentQuiz = async (req, res) => {
 
     const config = quiz.QuizConfig ? JSON.parse(quiz.QuizConfig) : {};
     const questions = Array.isArray(config.questions) ? config.questions : [];
+    const openAt = typeof config.openAt === 'string' && config.openAt ? config.openAt : null;
+    const closeAt = typeof config.closeAt === 'string' && config.closeAt ? config.closeAt : null;
+    const gradingMode = config.gradingMode === 'manual' ? 'manual' : 'auto';
+    const now = Date.now();
+    if (openAt && now < new Date(openAt).getTime()) {
+      return res.status(403).json({ success: false, message: 'Bài kiểm tra chưa đến thời gian mở. Vui lòng quay lại sau.', code: 'E1' });
+    }
+    if (closeAt && now > new Date(closeAt).getTime()) {
+      return res.status(403).json({ success: false, message: 'Bài kiểm tra đã quá thời gian đóng.', code: 'E2' });
+    }
 
     if (!questions.length) {
       return res.status(409).json({ success: false, message: 'Bài kiểm tra chưa có câu hỏi' });
@@ -1625,6 +1728,7 @@ const submitStudentQuiz = async (req, res) => {
       totalPoints += points;
       let isCorrect = false;
       let selectedAnswerContent = null;
+      let codeTestResults = [];
 
       if (question.type === 'multipleChoice') {
         const selectedOption = answer === null
@@ -1661,6 +1765,31 @@ const submitStudentQuiz = async (req, res) => {
           return res.status(400).json({ success: false, message: 'Câu trả lời tự luận không hợp lệ' });
         }
         selectedAnswerContent = answer;
+      } else if (question.type === 'code') {
+        if (typeof answer !== 'string' || !answer.trim()) {
+          return res.status(400).json({ success: false, message: 'Vui lòng nhập code cho câu hỏi này' });
+        }
+        const serverTestCases = Array.isArray(question.testCases)
+          ? question.testCases.map((testCase) => ({
+              ...testCase,
+              expected: typeof testCase?.expected === 'string'
+                ? testCase.expected
+                : typeof testCase?.expectedOutput === 'string'
+                  ? testCase.expectedOutput
+                  : ''
+            }))
+          : [];
+        const results = await runPythonTests(answer, serverTestCases);
+        codeTestResults = results.map((testCase, testCaseIndex) => ({
+          input: typeof testCase?.input === 'string' ? testCase.input : '',
+          expected: typeof testCase?.expected === 'string' ? testCase.expected : '',
+          actual: typeof testCase?.actual === 'string' ? testCase.actual : '',
+          status: typeof testCase?.status === 'string' ? testCase.status : testCase?.passed ? 'Pass' : 'Fail',
+          passed: testCase?.passed === true,
+          hidden: serverTestCases[testCaseIndex]?.hidden === true
+        }));
+        isCorrect = codeTestResults.length > 0 && codeTestResults.every((item) => item.passed);
+        selectedAnswerContent = answer;
       } else {
         return res.status(409).json({ success: false, message: 'Bài kiểm tra có loại câu hỏi chưa được hỗ trợ' });
       }
@@ -1671,7 +1800,8 @@ const submitStudentQuiz = async (req, res) => {
         answer,
         isCorrect,
         pointsEarned: isCorrect ? points : 0,
-        selectedAnswerContent
+        selectedAnswerContent,
+        codeTestResults
       });
     }
 
@@ -1686,9 +1816,8 @@ const submitStudentQuiz = async (req, res) => {
     const passScore = typeof config.passScore === 'number' && Number.isFinite(config.passScore)
       ? config.passScore
       : null;
-    const passed = passScore !== null
-      ? percentage >= passScore
-      : false;
+    const isManualGrading = gradingMode === 'manual';
+    const passed = isManualGrading ? null : (passScore !== null ? percentage >= passScore : false);
     const submittedAt = new Date();
     const courseId = quiz.Lessons?.Chapters?.CourseID;
 
@@ -1697,6 +1826,21 @@ const submitStudentQuiz = async (req, res) => {
     }
 
     const createQuizAttempt = () => prisma.$transaction(async (tx) => {
+      const activeAttempt = await tx.testAttempts.findFirst({
+        where: { ExerciseID: quiz.ExerciseID, UserID: studentId, EndTime: null },
+        orderBy: { AttemptID: 'desc' },
+        select: { AttemptID: true, StartTime: true }
+      });
+      const timeLimitMinutes = Number(quiz.TimeLimitMinutes) || 0;
+      if (timeLimitMinutes > 0 && activeAttempt?.StartTime) {
+        const elapsedMs = submittedAt.getTime() - new Date(activeAttempt.StartTime).getTime();
+        const graceMs = (timeLimitMinutes * 60 + 90) * 1000;
+        if (elapsedMs > graceMs) {
+          const timeoutError = new Error('Đã quá thời gian làm bài, hệ thống không thể ghi nhận lượt nộp này.');
+          timeoutError.statusCode = 409;
+          throw timeoutError;
+        }
+      }
       const attemptCount = await tx.testAttempts.count({
         where: { ExerciseID: quiz.ExerciseID, UserID: studentId }
       });
@@ -1818,7 +1962,8 @@ const submitStudentQuiz = async (req, res) => {
           CodeSubmitted: JSON.stringify({
             question: String(question.text || ''),
             type: question.type,
-            answer: item.selectedAnswerContent
+            answer: item.selectedAnswerContent,
+            testCases: question.type === 'code' ? item.codeTestResults : []
           }),
           IsCorrect: item.isCorrect,
           ScoreEarned: item.pointsEarned
@@ -1837,7 +1982,7 @@ const submitStudentQuiz = async (req, res) => {
           StartTime: submittedAt,
           EndTime: submittedAt,
           TotalScore: scoreEarned,
-          GradingStatus: hasEssay ? 'Pending' : 'Published'
+          GradingStatus: isManualGrading || hasEssay ? 'PendingReview' : 'Published'
         }
       });
 
@@ -1908,12 +2053,16 @@ const submitStudentQuiz = async (req, res) => {
       }
     }
 
+    const courseCompletion = await syncCourseCompletion(prisma, studentId, courseId);
+    const pendingReview = isManualGrading || hasEssay;
     res.status(200).json({
       success: true,
       data: {
         attemptId: result.AttemptID,
-        pendingReview: hasEssay,
-        ...(hasEssay ? {} : {
+        pendingReview,
+        gradingMode,
+        gradingStatus: pendingReview ? 'PendingReview' : 'Published',
+        ...(pendingReview ? {} : {
           pointsEarned,
           totalPoints,
           percentage,
@@ -1921,7 +2070,8 @@ const submitStudentQuiz = async (req, res) => {
           scoreEarned,
           passScore,
           passed
-        })
+        }),
+        courseCompletion
       }
     });
   } catch (error) {
@@ -1936,11 +2086,16 @@ const submitStudentQuiz = async (req, res) => {
 const getStudentResults = async (req, res) => {
   try {
     const studentId = req.user.userId;
+    const exerciseId = Number.parseInt(req.query.exerciseId, 10);
+    const where = { UserID: studentId };
+    if (Number.isInteger(exerciseId) && exerciseId > 0) where.ExerciseID = exerciseId;
+
     const attempts = await prisma.testAttempts.findMany({
-      where: { UserID: studentId },
+      where,
       include: {
         Exercises: {
           select: {
+            ExerciseID: true,
             Title: true,
             Type: true,
             MaxScore: true,
@@ -1996,6 +2151,7 @@ const getStudentResults = async (req, res) => {
 
       return {
         attemptId: attempt.AttemptID,
+        exerciseId: exercise.ExerciseID,
         title: exercise.Title,
         type: isQuiz ? 'Quiz' : 'Practice',
         courseName: exercise.Lessons?.Chapters?.Courses?.Title || '',
@@ -2007,7 +2163,8 @@ const getStudentResults = async (req, res) => {
         maxScore,
         percentage,
         passed,
-        gradingStatus
+        gradingStatus,
+        instructorFeedback: attempt.InstructorFeedback || ''
       };
     });
     const visibleResults = results.filter((result) => result.percentage !== null);
@@ -2098,6 +2255,7 @@ const getStudentQuizResultDetail = async (req, res) => {
           submissions: attempt.Submissions.map((submission) => {
             let code = submission.CodeSubmitted;
             let savedTestCases = [];
+            let questionResults = [];
 
             if (typeof code === 'string') {
               try {
@@ -2105,6 +2263,7 @@ const getStudentQuizResultDetail = async (req, res) => {
                 if (parsed && typeof parsed === 'object' && typeof parsed.answer === 'string') {
                   code = parsed.answer;
                   savedTestCases = Array.isArray(parsed.testCases) ? parsed.testCases : [];
+                  questionResults = Array.isArray(parsed.questions) ? parsed.questions : [];
                 }
               } catch (error) {
                 if (!(error instanceof SyntaxError)) throw error;
@@ -2117,13 +2276,18 @@ const getStudentQuizResultDetail = async (req, res) => {
               isCorrect: submission.IsCorrect,
               scoreEarned: Number(submission.ScoreEarned),
               points: Number(submission.TestQuestions.Points),
-              testCases: savedTestCases.map((testCase) => ({
-                input: typeof testCase?.input === 'string' ? testCase.input : '',
-                expected: typeof testCase?.expected === 'string' ? testCase.expected : '',
-                status: typeof testCase?.status === 'string' ? testCase.status : '',
-                actual: typeof testCase?.actual === 'string' ? testCase.actual : '',
-                passed: testCase?.passed === true
-              }))
+              questionResults,
+              testCases: savedTestCases.map((testCase) => {
+                const hidden = testCase?.hidden === true;
+                return {
+                  input: hidden || typeof testCase?.input !== 'string' ? '' : testCase.input,
+                  expected: hidden || typeof testCase?.expected !== 'string' ? '' : testCase.expected,
+                  status: typeof testCase?.status === 'string' ? testCase.status : '',
+                  actual: hidden || typeof testCase?.actual !== 'string' ? '' : testCase.actual,
+                  passed: testCase?.passed === true,
+                  hidden
+                };
+              })
             };
           })
         }
@@ -2153,6 +2317,20 @@ const getStudentQuizResultDetail = async (req, res) => {
         scoreEarned: Number(submission.ScoreEarned),
         isCorrect: submission.IsCorrect,
         selectedAnswer: savedAnswer ?? submission.Answers?.Content ?? null,
+        codeSubmitted: snapshot?.type === 'code' && typeof snapshot?.answer === 'string' ? snapshot.answer : null,
+        testCases: snapshot?.type === 'code' && Array.isArray(snapshot?.testCases)
+          ? snapshot.testCases.map((testCase) => {
+              const hidden = testCase?.hidden === true;
+              return {
+                input: hidden || typeof testCase?.input !== 'string' ? '' : testCase.input,
+                expectedOutput: hidden || typeof testCase?.expected !== 'string' ? '' : testCase.expected,
+                actualOutput: hidden || typeof testCase?.actual !== 'string' ? '' : testCase.actual,
+                status: typeof testCase?.status === 'string' ? testCase.status : '',
+                passed: testCase?.passed === true,
+                hidden
+              };
+            })
+          : [],
         correctAnswers: submission.TestQuestions.Answers
           .filter((answer) => answer.IsCorrect)
           .map((answer) => answer.Content),
@@ -2247,83 +2425,313 @@ const markStudentNotificationRead = async (req, res) => {
 const path = require('path');
 const { spawn } = require('child_process');
 
-// API Thực thi mã Python
-const executeCode = async (req, res) => {
-  const { code, testCases } = req.body;
+const EXERCISE_DRAFT_DIR = path.join(__dirname, '../../data/exercise-drafts');
+const MAX_EXERCISE_DRAFT_LENGTH = 100000;
+const EXERCISE_DRAFT_TTL_MS = Math.max(1, Number.parseInt(process.env.EXERCISE_DRAFT_TTL_DAYS || '30', 10)) * 24 * 60 * 60 * 1000;
+let lastExerciseDraftCleanupAt = 0;
 
-  if (!code) {
-    return res.status(400).json({ success: false, message: 'Vui lòng nhập mã nguồn' });
+const getExerciseDraftPath = (userId, exerciseId) => path.join(EXERCISE_DRAFT_DIR, `${userId}_${exerciseId}.json`);
+
+const removeExerciseCodeDraft = async (userId, exerciseId) => {
+  const draftPath = getExerciseDraftPath(userId, exerciseId);
+  try {
+    await fs.promises.unlink(draftPath);
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error;
+  }
+};
+
+const cleanupExerciseCodeDrafts = async ({ maxAgeMs = EXERCISE_DRAFT_TTL_MS, force = false } = {}) => {
+  const now = Date.now();
+  if (!force && lastExerciseDraftCleanupAt && now - lastExerciseDraftCleanupAt < 6 * 60 * 60 * 1000) {
+    return { scanned: 0, deleted: 0, skipped: true };
+  }
+  lastExerciseDraftCleanupAt = now;
+
+  let entries = [];
+  try {
+    entries = await fs.promises.readdir(EXERCISE_DRAFT_DIR, { withFileTypes: true });
+  } catch (error) {
+    if (error?.code === 'ENOENT') return { scanned: 0, deleted: 0, skipped: false };
+    throw error;
   }
 
-  // 1. Tạo thư mục tạm để chứa file code nếu chưa có
-  const tempDir = path.join(__dirname, '../../../temp');
-  if (!fs.existsSync(tempDir)) {
-    fs.mkdirSync(tempDir, { recursive: true });
+  let deleted = 0;
+  for (const entry of entries) {
+    if (!entry.isFile() || !/^\d+_\d+\.json$/.test(entry.name)) continue;
+    const fullPath = path.join(EXERCISE_DRAFT_DIR, entry.name);
+    try {
+      const stat = await fs.promises.stat(fullPath);
+      const age = now - stat.mtimeMs;
+      if (age <= maxAgeMs) continue;
+      await fs.promises.unlink(fullPath);
+      deleted += 1;
+    } catch (error) {
+      if (error?.code !== 'ENOENT') {
+        console.error('Lỗi dọn nháp bài tập:', fullPath, error);
+      }
+    }
   }
+  return { scanned: entries.length, deleted, skipped: false };
+};
 
-  // 2. Tạo một file Python tạm thời với tên ngẫu nhiên
-  const fileName = `script_${Date.now()}_${Math.floor(Math.random() * 1000)}.py`;
-  const filePath = path.join(tempDir, fileName);
+const saveExerciseCodeDraft = async (req, res) => {
+  const exerciseId = Number.parseInt(req.params.id, 10);
+  const code = req.body?.code;
+
+  if (!Number.isInteger(exerciseId) || exerciseId <= 0) {
+    return res.status(400).json({ success: false, message: 'ID bài tập không hợp lệ.' });
+  }
+  if (typeof code !== 'string' || code.length > MAX_EXERCISE_DRAFT_LENGTH) {
+    return res.status(400).json({ success: false, message: 'Nội dung bài làm nháp không hợp lệ.' });
+  }
 
   try {
-    // Ghi đoạn code của sinh viên vào file .py
-    fs.writeFileSync(filePath, code);
+    if (code === '') {
+      await removeExerciseCodeDraft(req.user.userId, exerciseId);
+      return res.json({ success: true, message: 'Đã xóa bài làm nháp' });
+    }
+
+    await fs.promises.mkdir(EXERCISE_DRAFT_DIR, { recursive: true });
+    await fs.promises.writeFile(
+      getExerciseDraftPath(req.user.userId, exerciseId),
+      JSON.stringify({ code, updatedAt: new Date().toISOString() }),
+      'utf8'
+    );
+    return res.json({ success: true, message: 'Đã lưu bài làm nháp' });
+  } catch (error) {
+    console.error('Lỗi lưu bài làm nháp:', error);
+    return res.status(500).json({ success: false, message: 'Không thể lưu bài làm nháp.' });
+  }
+};
+
+const getExerciseCodeDraft = async (req, res) => {
+  const exerciseId = Number.parseInt(req.params.id, 10);
+
+  if (!Number.isInteger(exerciseId) || exerciseId <= 0) {
+    return res.status(400).json({ success: false, message: 'ID bài tập không hợp lệ.' });
+  }
+
+  try {
+    const raw = await fs.promises.readFile(getExerciseDraftPath(req.user.userId, exerciseId), 'utf8');
+    const parsed = JSON.parse(raw);
+    return res.json({
+      success: true,
+      data: {
+        code: typeof parsed?.code === 'string' ? parsed.code : '',
+        updatedAt: typeof parsed?.updatedAt === 'string' ? parsed.updatedAt : null
+      }
+    });
+  } catch (error) {
+    if (error?.code === 'ENOENT' || error instanceof SyntaxError) {
+      return res.json({ success: true, data: { code: '', updatedAt: null } });
+    }
+    console.error('Lỗi đọc bài làm nháp:', error);
+    return res.status(500).json({ success: false, message: 'Không thể đọc bài làm nháp.' });
+  }
+};
+
+// API Thực thi mã Python
+const MAX_PYTHON_CODE_LENGTH = 100000;
+const MAX_PYTHON_TEST_CASES = 50;
+const MAX_PYTHON_IO_LENGTH = 10000;
+const MAX_PYTHON_OUTPUT_LENGTH = 10000;
+
+const validatePythonExecutionPayload = (code, testCases) => {
+  if (typeof code !== 'string' || !code.trim()) {
+    return { ok: false, message: 'Vui lòng nhập mã nguồn' };
+  }
+  if (code.length > MAX_PYTHON_CODE_LENGTH) {
+    return { ok: false, message: `Mã nguồn vượt quá ${MAX_PYTHON_CODE_LENGTH.toLocaleString('vi-VN')} ký tự.` };
+  }
+  if (!Array.isArray(testCases)) {
+    return { ok: false, message: 'Danh sách testcase không hợp lệ.' };
+  }
+  if (testCases.length > MAX_PYTHON_TEST_CASES) {
+    return { ok: false, message: `Chỉ được chạy tối đa ${MAX_PYTHON_TEST_CASES} testcase mỗi lần.` };
+  }
+
+  for (let index = 0; index < testCases.length; index += 1) {
+    const tc = testCases[index] && typeof testCases[index] === 'object' ? testCases[index] : {};
+    const input = typeof tc.input === 'string' ? tc.input : String(tc.input ?? '');
+    const expected = typeof tc.expected === 'string'
+      ? tc.expected
+      : typeof tc.expectedOutput === 'string'
+        ? tc.expectedOutput
+        : String(tc.expected ?? tc.expectedOutput ?? '');
+    if (input.length > MAX_PYTHON_IO_LENGTH || expected.length > MAX_PYTHON_IO_LENGTH) {
+      return { ok: false, message: `Input/expected của testcase ${index + 1} vượt quá ${MAX_PYTHON_IO_LENGTH.toLocaleString('vi-VN')} ký tự.` };
+    }
+  }
+
+  return { ok: true };
+};
+
+const normalizePythonTestCase = (testCase) => {
+  const tc = testCase && typeof testCase === 'object' ? testCase : {};
+  return {
+    ...tc,
+    input: typeof tc.input === 'string' ? tc.input : String(tc.input ?? ''),
+    expected: typeof tc.expected === 'string'
+      ? tc.expected
+      : typeof tc.expectedOutput === 'string'
+        ? tc.expectedOutput
+        : String(tc.expected ?? tc.expectedOutput ?? '')
+  };
+};
+
+const runPythonTests = async (code, testCases) => {
+  const normalizedTestCases = (Array.isArray(testCases) ? testCases : []).map(normalizePythonTestCase);
+  const validation = validatePythonExecutionPayload(code, normalizedTestCases);
+  if (!validation.ok) {
+    throw Object.assign(new Error(validation.message), { statusCode: 400 });
+  }
+
+  const baseTempDir = path.join(__dirname, '../../../temp');
+  await fs.promises.mkdir(baseTempDir, { recursive: true });
+  const tempDir = await fs.promises.mkdtemp(path.join(baseTempDir, 'python-run-'));
+  const filePath = path.join(tempDir, 'script.py');
+
+  try {
+    await fs.promises.writeFile(filePath, code, 'utf8');
     const results = [];
 
-    // 3. Chạy vòng lặp test từng Test Case
-    for (let i = 0; i < testCases.length; i++) {
-      const tc = testCases[i];
-      
-      const runTest = () => new Promise((resolve) => {
-        // Gọi lệnh 'python' (hoặc 'python3' tùy hệ điều hành) để chạy file
-        const pythonProcess = spawn('python', [filePath]);
-        
+    for (const tc of normalizedTestCases) {
+      const result = await new Promise((resolve) => {
+        let settled = false;
         let output = '';
         let error = '';
+        let outputLimitExceeded = false;
+        let pythonProcess = null;
 
-        // Giới hạn thời gian chạy 3 giây để tránh lỗi vòng lặp vô hạn (Infinite Loop)
-        const timeout = setTimeout(() => {
-          pythonProcess.kill();
-          resolve({ status: 'Error', actual: 'Timeout: Chạy quá 3 giây', passed: false });
-        }, 3000);
+        const finish = (payload) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeout);
+          resolve(payload);
+        };
 
-        // Truyền Input vào (nếu Test case có Input)
-        if (tc.input) {
-          pythonProcess.stdin.write(tc.input + '\n');
-          pythonProcess.stdin.end();
+        const killProcessTree = () => {
+          if (!pythonProcess || pythonProcess.killed) return;
+          try {
+            if (process.platform === 'win32' && pythonProcess.pid) {
+              spawn('taskkill', ['/pid', String(pythonProcess.pid), '/T', '/F'], {
+                windowsHide: true,
+                stdio: 'ignore'
+              });
+              return;
+            }
+            pythonProcess.kill('SIGKILL');
+          } catch {
+            try { pythonProcess.kill(); } catch {}
+          }
+        };
+
+        const appendOutput = (chunk, target) => {
+          if (settled || outputLimitExceeded) return;
+          const text = chunk.toString();
+          const nextLength = output.length + error.length + text.length;
+          if (nextLength > MAX_PYTHON_OUTPUT_LENGTH) {
+            outputLimitExceeded = true;
+            killProcessTree();
+            finish({ status: 'Error', actual: `Output vượt quá ${MAX_PYTHON_OUTPUT_LENGTH.toLocaleString('vi-VN')} ký tự.`, passed: false });
+            return;
+          }
+          if (target === 'stdout') output += text;
+          else error += text;
+        };
+
+        try {
+          pythonProcess = spawn('python', [filePath], {
+            cwd: tempDir,
+            windowsHide: true,
+            env: {
+              PATH: process.env.PATH || '',
+              SYSTEMROOT: process.env.SYSTEMROOT || '',
+              WINDIR: process.env.WINDIR || '',
+              PYTHONIOENCODING: 'utf-8',
+              PYTHONUTF8: '1'
+            },
+            stdio: ['pipe', 'pipe', 'pipe']
+          });
+        } catch {
+          finish({ status: 'Error', actual: 'Không thể khởi chạy trình thực thi Python.', passed: false });
+          return;
         }
 
-        // Lấy dữ liệu in ra màn hình (Output)
-        pythonProcess.stdout.on('data', (data) => { output += data.toString(); });
-        pythonProcess.stderr.on('data', (data) => { error += data.toString(); });
+        const timeout = setTimeout(() => {
+          killProcessTree();
+          finish({ status: 'Error', actual: 'Timeout: Chạy quá 3 giây', passed: false });
+        }, 3000);
 
-        // Khi chạy xong
-        pythonProcess.on('close', (exitCode) => {
-          clearTimeout(timeout);
-          if (error) {
-            resolve({ status: 'Error', actual: error.trim(), passed: false });
-          } else {
-            const actualOutput = output.trim();
-            const expectedOutput = tc.expected ? tc.expected.trim() : '';
-            const passed = actualOutput === expectedOutput;
-            resolve({ status: passed ? 'Pass' : 'Fail', actual: actualOutput, passed });
+        pythonProcess.on('error', () => {
+          killProcessTree();
+          finish({ status: 'Error', actual: 'Không thể khởi chạy trình thực thi Python.', passed: false });
+        });
+
+        if (tc.input) {
+          try {
+            pythonProcess.stdin.write(tc.input + '\n');
+          } catch {}
+        }
+        try { pythonProcess.stdin.end(); } catch {}
+
+        pythonProcess.stdout.on('data', (data) => appendOutput(data, 'stdout'));
+        pythonProcess.stderr.on('data', (data) => appendOutput(data, 'stderr'));
+
+        pythonProcess.on('close', (code, signal) => {
+          if (settled) return;
+          if (outputLimitExceeded) {
+            finish({ status: 'Error', actual: `Output vượt quá ${MAX_PYTHON_OUTPUT_LENGTH.toLocaleString('vi-VN')} ký tự.`, passed: false });
+            return;
           }
+          if (error) {
+            finish({ status: 'Error', actual: 'Lỗi khi thực thi mã Python.', passed: false });
+            return;
+          }
+          if (code !== 0 || signal) {
+            finish({ status: 'Error', actual: 'Lỗi khi thực thi mã Python.', passed: false });
+            return;
+          }
+          const actualOutput = output.trim();
+          const expectedOutput = tc.expected ? tc.expected.trim() : '';
+          const passed = actualOutput === expectedOutput;
+          finish({ status: passed ? 'Pass' : 'Fail', actual: actualOutput, passed });
         });
       });
 
-      const result = await runTest();
-      results.push({ ...tc, ...result }); // Gộp kết quả chạy vào test case ban đầu
+      results.push({ ...tc, ...result });
     }
 
-    // 4. Xóa file tạm sau khi chạy xong để dọn dẹp bộ nhớ
-    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    return results;
+  } finally {
+    await fs.promises.rm(tempDir, { recursive: true, force: true });
+  }
+};
 
-    res.status(200).json({ success: true, results });
+const executeCode = async (req, res) => {
+  const { code, testCases } = req.body || {};
+  const normalizedTestCases = Array.isArray(testCases) ? testCases : [];
+  const validation = validatePythonExecutionPayload(code, normalizedTestCases);
 
+  if (!validation.ok) {
+    return res.status(400).json({ success: false, message: validation.message });
+  }
+
+  try {
+    const results = await runPythonTests(code, normalizedTestCases);
+    const mappedResults = results.map((item) => ({
+      ...item,
+      expectedOutput: typeof item?.expected === 'string' ? item.expected : '',
+      actualOutput: typeof item?.actual === 'string' ? item.actual : ''
+    }));
+    return res.status(200).json({ success: true, results: mappedResults });
   } catch (err) {
-    if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    if (err?.statusCode === 400) {
+      return res.status(400).json({ success: false, message: err.message || 'Dữ liệu thực thi không hợp lệ.' });
+    }
     console.error('Lỗi quá trình chạy code:', err);
-    res.status(500).json({ success: false, message: 'Lỗi máy chủ khi chạy code' });
+    return res.status(500).json({ success: false, message: 'Lỗi máy chủ khi chạy code' });
   }
 };
 
@@ -2337,16 +2745,13 @@ const submitExercise = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Lỗi xác thực: Không tìm thấy ID học viên.' });
     }
 
-    const { exerciseId, courseId, code, isPassed, testCases: submittedTestCases } = req.body;
+    const { exerciseId, courseId, code, answers } = req.body;
 
     if (
       !Number.isSafeInteger(Number(exerciseId)) ||
       Number(exerciseId) <= 0 ||
       !Number.isSafeInteger(Number(courseId)) ||
-      Number(courseId) <= 0 ||
-      typeof code !== 'string' ||
-      !code.trim() ||
-      typeof isPassed !== 'boolean'
+      Number(courseId) <= 0
     ) {
       return res.status(400).json({ success: false, message: 'Thiếu dữ liệu nộp bài.' });
     }
@@ -2354,25 +2759,14 @@ const submitExercise = async (req, res) => {
     const exIdInt = parseInt(exerciseId);
     const cIdInt = parseInt(courseId);
 
-    const testCases = (Array.isArray(submittedTestCases) ? submittedTestCases : []).map((testCase) => {
-      const status = ['Pass', 'Fail', 'Error'].includes(testCase?.status)
-        ? testCase.status
-        : testCase?.passed === true ? 'Pass' : 'Fail';
-      return {
-        input: typeof testCase?.input === 'string' ? testCase.input : '',
-        expected: typeof testCase?.expected === 'string' ? testCase.expected : '',
-        status,
-        actual: typeof testCase?.actual === 'string' ? testCase.actual : '',
-        passed: status === 'Pass'
-      };
-    });
-
     // 2. LẤY THÔNG TIN BÀI TẬP VÀ XỬ LÝ KHÓA NGOẠI (TOPIC_ID)
     const exercise = await prisma.exercises.findUnique({
       where: { ExerciseID: exIdInt },
       select: {
         MaxScore: true,
         TopicID: true,
+        TestCases: true,
+        QuizConfig: true,
         KnowledgeTopics: {
           select: {
             CourseID: true,
@@ -2419,7 +2813,95 @@ const submitExercise = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Bạn cần có ghi danh đang hoạt động trong khóa học để nộp bài.' });
     }
     
-    const scoreEarned = isPassed ? (exercise?.MaxScore || 10) : 0;
+    let practiceConfig = {};
+    if (exercise.QuizConfig) {
+      try {
+        practiceConfig = JSON.parse(exercise.QuizConfig) || {};
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+      }
+    }
+    const subtype = ['code', 'multipleChoice', 'theory'].includes(practiceConfig.subtype)
+      ? practiceConfig.subtype
+      : 'code';
+
+    if (subtype === 'theory') {
+      return res.status(400).json({ success: false, message: 'Bài lý thuyết chỉ để đọc, không cần nộp bài.' });
+    }
+
+    let submittedCode = typeof code === 'string' ? code : '';
+    let expectedTestCases = [];
+    let serverTestResults = [];
+    let testCases = [];
+    let mcqResults = [];
+    let verifiedPassed = false;
+    let scoreEarned = 0;
+
+    if (subtype === 'multipleChoice') {
+      const practiceQuestions = Array.isArray(practiceConfig.questions) ? practiceConfig.questions : [];
+      if (!Array.isArray(answers) || !practiceQuestions.length) {
+        return res.status(400).json({ success: false, message: 'Thiếu dữ liệu nộp bài.' });
+      }
+      const answersByQuestion = new Map(
+        answers.map((answer) => [String(answer?.questionId), answer?.value])
+      );
+      if (answersByQuestion.size !== practiceQuestions.length ||
+          practiceQuestions.some((question) => !answersByQuestion.has(String(question?.id)))) {
+        return res.status(400).json({ success: false, message: 'Vui lòng trả lời đầy đủ câu hỏi.' });
+      }
+
+      let totalPoints = 0;
+      let earnedPoints = 0;
+      for (const question of practiceQuestions) {
+        const correctOption = Array.isArray(question?.options)
+          ? question.options.find((option) => option?.isCorrect === true)
+          : null;
+        const selected = answersByQuestion.get(String(question?.id));
+        const isCorrect = Boolean(correctOption) && String(selected) === String(correctOption.id);
+        const points = Number(question?.points) > 0 ? Number(question.points) : 1;
+        totalPoints += points;
+        if (isCorrect) earnedPoints += points;
+        mcqResults.push({
+          questionId: String(question?.id ?? ''),
+          question: typeof question?.text === 'string' ? question.text : '',
+          selectedAnswerId: selected === undefined || selected === null ? null : String(selected),
+          correctAnswerId: correctOption ? String(correctOption.id) : null,
+          points,
+          earnedPoints: isCorrect ? points : 0,
+          passed: isCorrect
+        });
+      }
+      verifiedPassed = totalPoints > 0 && earnedPoints === totalPoints;
+      scoreEarned = totalPoints > 0
+        ? Number((((exercise?.MaxScore || 10) * earnedPoints) / totalPoints).toFixed(2))
+        : 0;
+    } else {
+      if (typeof code !== 'string' || !code.trim()) {
+        return res.status(400).json({ success: false, message: 'Vui lòng nhập mã nguồn.' });
+      }
+      if (exercise.TestCases) {
+        try {
+          const parsedTestCases = JSON.parse(exercise.TestCases);
+          if (Array.isArray(parsedTestCases)) expectedTestCases = parsedTestCases;
+        } catch (error) {
+          if (!(error instanceof SyntaxError)) throw error;
+        }
+      }
+
+      serverTestResults = await runPythonTests(submittedCode, expectedTestCases);
+      verifiedPassed = serverTestResults.length > 0 && serverTestResults.every((item) => item.passed);
+      testCases = serverTestResults.map((testCase, index) => ({
+        input: typeof testCase?.input === 'string' ? testCase.input : '',
+        expected: typeof testCase?.expected === 'string' ? testCase.expected : '',
+        expectedOutput: typeof testCase?.expected === 'string' ? testCase.expected : '',
+        actual: typeof testCase?.actual === 'string' ? testCase.actual : '',
+        actualOutput: typeof testCase?.actual === 'string' ? testCase.actual : '',
+        status: ['Pass', 'Fail', 'Error'].includes(testCase?.status) ? testCase.status : testCase.passed ? 'Pass' : 'Fail',
+        passed: testCase.passed === true,
+        hidden: expectedTestCases[index]?.hidden === true
+      }));
+      scoreEarned = verifiedPassed ? (exercise?.MaxScore || 10) : 0;
+    }
 
     // 3. XỬ LÝ LỖI KHÓA NGOẠI TẬN GỐC (TỰ TẠO TOPIC NẾU THIẾU)
     let validTopicId = exercise?.TopicID;
@@ -2479,8 +2961,8 @@ const submitExercise = async (req, res) => {
         data: {
           AttemptID: attempt.AttemptID,
           QuestionID: firstQuestion.QuestionID,
-          CodeSubmitted: JSON.stringify({ answer: code, code, testCases }),
-          IsCorrect: isPassed,
+          CodeSubmitted: JSON.stringify({ answer: submittedCode, code: submittedCode, testCases, subtype, questions: mcqResults }),
+          IsCorrect: verifiedPassed,
           ScoreEarned: scoreEarned
         }
       });
@@ -2494,7 +2976,7 @@ const submitExercise = async (req, res) => {
           ActionType: 'Submit Code',
           TimeSpentSeconds: 0,
           Score: scoreEarned,
-          IsCompleted: isPassed,
+          IsCompleted: verifiedPassed,
           CreatedAt: submittedAt
         }
       });
@@ -2503,12 +2985,12 @@ const submitExercise = async (req, res) => {
         userId: studentId,
         topicId: validTopicId,
         attempted: 1,
-        correct: isPassed ? 1 : 0,
-        averageScore: isPassed ? 100 : 0,
+        correct: verifiedPassed ? 1 : 0,
+        averageScore: verifiedPassed ? 100 : 0,
         attemptedAt: submittedAt
       });
 
-      if (isPassed) {
+      if (verifiedPassed) {
         await prisma.learningPathItems.updateMany({
           where: {
             TargetExerciseID: exIdInt,
@@ -2523,7 +3005,34 @@ const submitExercise = async (req, res) => {
       return attempt;
     });
 
-    res.status(200).json({ success: true, message: 'Đã lưu kết quả thành công', data: result });
+    await removeExerciseCodeDraft(studentId, exIdInt).catch((draftError) => {
+      console.error('Không thể xóa bài làm nháp sau khi nộp bài:', draftError);
+    });
+    void cleanupExerciseCodeDrafts().catch((cleanupError) => {
+      console.error('Không thể dọn nháp bài tập cũ:', cleanupError);
+    });
+
+    const courseCompletion = await syncCourseCompletion(prisma, studentId, cIdInt);
+    res.status(200).json({
+      success: true,
+      message: 'Đã lưu kết quả thành công',
+      data: {
+        ...result,
+        score: scoreEarned,
+        maxScore: exercise?.MaxScore || 10,
+        passed: verifiedPassed,
+        testResults: testCases,
+        questionResults: mcqResults,
+        feedback: subtype === 'multipleChoice'
+          ? verifiedPassed
+            ? 'Bài làm đã trả lời đúng toàn bộ câu hỏi.'
+            : 'Bài làm chưa trả lời đúng toàn bộ câu hỏi.'
+          : verifiedPassed
+            ? 'Bài làm đã vượt qua toàn bộ test case hiển thị.'
+            : 'Bài làm chưa vượt qua toàn bộ test case.',
+        courseCompletion
+      }
+    });
   } catch (error) {
     console.error('Lỗi lưu nộp bài:', error);
     res.status(500).json({ success: false, message: 'Lỗi server khi lưu bài' });
@@ -2544,6 +3053,9 @@ module.exports = {
   completeLesson,
   enrollCourse,
   getExerciseDetail,
+  saveExerciseCodeDraft,
+  cleanupExerciseCodeDrafts,
+  getExerciseCodeDraft,
   executeCode,
   submitExercise,
   getStudentQuizzes,

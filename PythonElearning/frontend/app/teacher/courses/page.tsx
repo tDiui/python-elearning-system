@@ -2,9 +2,24 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ClipboardList, FileText, FolderOpen, ListChecks, Pencil, Plus, Trash2, X } from 'lucide-react';
 import ExerciseTab from './components/ExerciseTab';
 import QuizTab from './components/QuizTab';
+import sanitizeHtml from 'sanitize-html';
+
+const sanitizeLessonContent = (html: string) => sanitizeHtml(html, {
+  allowedTags: ['h1', 'h2', 'h3', 'h4', 'p', 'br', 'strong', 'em', 'b', 'i', 'u', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'a', 'img', 'span', 'div', 'table', 'thead', 'tbody', 'tr', 'th', 'td'],
+  allowedAttributes: {
+    a: ['href', 'target', 'rel'],
+    img: ['src', 'alt', 'title', 'width', 'height'],
+    '*': ['class']
+  },
+  allowedSchemes: ['http', 'https', 'mailto'],
+  allowedSchemesByTag: { img: ['http', 'https'] },
+  transformTags: {
+    a: sanitizeHtml.simpleTransform('a', { rel: 'noopener noreferrer', target: '_blank' })
+  }
+});
 
 type CourseStats = { lessons: number; exercises: number; quizzes: number; };
 type Exercise = { id: number; title: string; };
@@ -38,6 +53,7 @@ type CourseData = {
   stats: CourseStats;
   chapters: Chapter[];
 };
+type ExerciseSubtype = 'code' | 'multipleChoice' | 'theory';
 type ModalType = 'course' | 'chapter' | 'lesson' | 'edit-chapter' | 'edit-lesson' | 'exercise' | 'quiz' | null;
 type LessonField = 'content' | 'objectives' | 'codeExample';
 
@@ -57,6 +73,7 @@ export default function CourseManagementPage() {
   const [targetLessonId, setTargetLessonId] = useState<number | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [modalDifficulty, setModalDifficulty] = useState('Easy');
+  const [modalExerciseSubtype, setModalExerciseSubtype] = useState<ExerciseSubtype>('code');
   const [isEditingContent, setIsEditingContent] = useState(false);
   const [editContentValue, setEditContentValue] = useState('');
   
@@ -279,7 +296,7 @@ const handleSaveModal = async () => {
         return;
       }
       endpoint = '/api/teacher/exercise';
-      payload = { lessonId: targetLessonId, title: modalInput, difficulty: modalDifficulty };
+      payload = { lessonId: targetLessonId, title: modalInput, difficulty: modalDifficulty, subtype: modalExerciseSubtype };
     }
      else if (modalType === 'quiz') {
       if (!targetLessonId) {
@@ -519,6 +536,7 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
     }
     
     setModalDifficulty('Easy');
+    setModalExerciseSubtype('code');
     if (type === 'course') {
       setNewCourseDescription('');
       setNewCourseCategoryId(categories[0] ? String(categories[0].id) : '');
@@ -790,10 +808,10 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
     <div className="flex h-[calc(100vh-64px)] -m-8 relative">
       
       {/* SIDEBAR PHỤ */}
-      <div className="w-72 bg-white border-r border-gray-100 flex flex-col shrink-0 overflow-hidden">
-        <div className="p-5 border-b border-gray-100">
-          <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Khóa học</p>
-          <h2 className="font-bold text-gray-900 leading-tight truncate" title={safeCourseData.title}>{safeCourseData.title}</h2>
+      <div className="w-72 bg-[var(--color-surface)] border-r border-[var(--color-line)] flex flex-col shrink-0 overflow-hidden">
+        <div className="p-5 border-b border-[var(--color-line)]">
+          <p className="text-[10px] font-medium text-[var(--color-muted)] mb-1">Khóa học</p>
+          <h2 className="font-medium text-[var(--color-ink)] leading-tight truncate" title={safeCourseData.title}>{safeCourseData.title}</h2>
           {courseOptions.length > 0 && (
             <select
               value={selectedCourseId}
@@ -801,7 +819,7 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
                 setSelectedCourseId(event.target.value);
                 setActiveLessonId(null);
               }}
-              className="mt-2 w-full rounded-md border border-gray-200 bg-white px-2 py-1.5 text-xs text-gray-700 outline-none focus:border-blue-500"
+              className="mt-2 w-full rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1.5 text-xs text-[var(--color-secondary)] outline-none focus:border-[var(--color-accent)]"
               aria-label="Chọn khóa học"
             >
               {courseOptions.map((course) => (
@@ -811,8 +829,8 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
           )}
           {courseData && (
             <>
-              <p className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                courseData.status === 'Published' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+              <p className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                courseData.status === 'Published' ? 'bg-[var(--color-success-soft)] text-[var(--color-success)] ring-1 ring-[var(--color-success-line)]' : 'bg-[var(--color-warning-soft)] text-[var(--color-warning)] ring-1 ring-[var(--color-warning-line)]'
               }`}>
                 {courseData.status === 'Published' ? 'Đang hiển thị' : 'Đang ẩn'}
               </p>
@@ -820,10 +838,10 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
                 <button
                   type="button"
                   onClick={() => void handleToggleCourseVisibility()}
-                  className={`rounded-md px-2.5 py-1.5 text-xs font-semibold ring-1 ${
+                  className={`rounded-[var(--radius-control)] px-2.5 py-1.5 text-xs font-medium ring-1 ${
                     courseData.status === 'Published'
-                      ? 'bg-amber-50 text-amber-700 ring-amber-100 hover:bg-amber-100'
-                      : 'bg-emerald-50 text-emerald-700 ring-emerald-100 hover:bg-emerald-100'
+                      ? 'bg-[var(--color-surface-hover)] text-[var(--color-secondary)] ring-[var(--color-line)] hover:bg-[var(--color-line)]'
+                      : 'bg-[var(--color-success-soft)] text-[var(--color-success)] ring-[var(--color-success-line)] hover:bg-[var(--color-success-line)]'
                   }`}
                 >
                   {courseData.status === 'Published' ? 'Ẩn khóa học' : 'Hiện khóa học'}
@@ -833,29 +851,29 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
           )}
           <div className="mt-3 flex items-end justify-end gap-3">
             <div className="flex flex-col items-center gap-1">
-              <span className="text-[9px] font-bold uppercase tracking-wide text-gray-400">Danh mục</span>
+              <span className="text-[9px] font-medium text-[var(--color-muted)]">Danh mục</span>
               <div className="flex gap-1.5">
-                <button type="button" onClick={() => openCategoryModal('edit')} disabled={!selectedCategoryId} title="Sửa danh mục" aria-label="Sửa danh mục" className="flex h-12 w-12 flex-col items-center justify-center gap-0.5 rounded-lg bg-blue-50 text-blue-700 ring-1 ring-blue-200 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50">
+                <button type="button" onClick={() => openCategoryModal('edit')} disabled={!selectedCategoryId} title="Sửa danh mục" aria-label="Sửa danh mục" className="flex h-12 w-12 flex-col items-center justify-center gap-0.5 rounded-lg bg-[var(--color-accent-soft)] text-[var(--color-accent)] ring-1 ring-[var(--color-accent-line)] hover:bg-[var(--color-accent-soft)] disabled:cursor-not-allowed disabled:opacity-50">
                   <Pencil size={16} />
-                  <span className="text-[9px] font-bold">Sửa</span>
+                  <span className="text-[9px] font-medium">Sửa</span>
                 </button>
-                <button type="button" onClick={() => void handleDeleteCategory()} disabled={!selectedCategoryId} title="Xóa danh mục" aria-label="Xóa danh mục" className="flex h-12 w-12 flex-col items-center justify-center gap-0.5 rounded-lg bg-red-50 text-red-700 ring-1 ring-red-200 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50">
+                <button type="button" onClick={() => void handleDeleteCategory()} disabled={!selectedCategoryId} title="Xóa danh mục" aria-label="Xóa danh mục" className="flex h-12 w-12 flex-col items-center justify-center gap-0.5 rounded-lg bg-[var(--color-surface-hover)] text-[var(--color-secondary)] ring-1 ring-[var(--color-line)] hover:bg-[var(--color-line)] disabled:cursor-not-allowed disabled:opacity-50">
                   <Trash2 size={16} />
-                  <span className="text-[9px] font-bold">Xóa</span>
+                  <span className="text-[9px] font-medium">Xóa</span>
                 </button>
               </div>
             </div>
-            <span className="mb-1 h-10 w-px bg-gray-200" aria-hidden="true" />
+            <span className="mb-1 h-10 w-px bg-[var(--color-line)]" aria-hidden="true" />
             <div className="flex flex-col items-center gap-1">
-              <span className="text-[9px] font-bold uppercase tracking-wide text-gray-400">Khóa học</span>
+              <span className="text-[9px] font-medium text-[var(--color-muted)]">Khóa học</span>
               <div className="flex gap-1.5">
-                <button type="button" onClick={openCourseEditor} disabled={!courseData} title="Sửa khóa học" aria-label="Sửa khóa học" className="flex h-12 w-12 flex-col items-center justify-center gap-0.5 rounded-lg bg-blue-50 text-blue-700 ring-1 ring-blue-200 hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-50">
+                <button type="button" onClick={openCourseEditor} disabled={!courseData} title="Sửa khóa học" aria-label="Sửa khóa học" className="flex h-12 w-12 flex-col items-center justify-center gap-0.5 rounded-lg bg-[var(--color-accent-soft)] text-[var(--color-accent)] ring-1 ring-[var(--color-accent-line)] hover:bg-[var(--color-accent-soft)] disabled:cursor-not-allowed disabled:opacity-50">
                   <Pencil size={16} />
-                  <span className="text-[9px] font-bold">Sửa</span>
+                  <span className="text-[9px] font-medium">Sửa</span>
                 </button>
-                <button type="button" onClick={() => void handleDeleteCourse()} disabled={!courseData} title="Xóa khóa học" aria-label="Xóa khóa học" className="flex h-12 w-12 flex-col items-center justify-center gap-0.5 rounded-lg bg-red-50 text-red-700 ring-1 ring-red-200 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50">
+                <button type="button" onClick={() => void handleDeleteCourse()} disabled={!courseData} title="Xóa khóa học" aria-label="Xóa khóa học" className="flex h-12 w-12 flex-col items-center justify-center gap-0.5 rounded-lg bg-[var(--color-surface-hover)] text-[var(--color-secondary)] ring-1 ring-[var(--color-line)] hover:bg-[var(--color-line)] disabled:cursor-not-allowed disabled:opacity-50">
                   <Trash2 size={16} />
-                  <span className="text-[9px] font-bold">Xóa</span>
+                  <span className="text-[9px] font-medium">Xóa</span>
                 </button>
               </div>
             </div>
@@ -863,18 +881,18 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
         </div>
 
         <div className="flex-1 overflow-y-auto">
-          <div className="p-3 border-b border-gray-100 space-y-1">
-            <button onClick={() => setActiveTab('lessons')} className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium transition-colors ${activeTab === 'lessons' ? 'bg-blue-50 text-blue-600' : 'text-gray-600 hover:bg-gray-50'}`}>
-              <div className="flex items-center gap-3"><span className={activeTab === 'lessons' ? 'text-blue-500' : 'text-gray-400'}>📄</span> Bài học</div>
-              <span className={`text-xs font-bold w-6 h-6 rounded-full flex items-center justify-center ${activeTab === 'lessons' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-500'}`}>{safeCourseData.stats.lessons}</span>
+          <div className="p-3 border-b border-[var(--color-line)] space-y-1">
+            <button onClick={() => setActiveTab('lessons')} className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium transition-colors ${activeTab === 'lessons' ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]' : 'text-[var(--color-secondary)] hover:bg-[var(--color-page)]'}`}>
+              <div className="flex items-center gap-3"><span className={activeTab === 'lessons' ? 'text-[var(--color-accent)]' : 'text-[var(--color-muted)]'}><FileText size={16} strokeWidth={1.5} aria-hidden="true" /></span> Bài học</div>
+              <span className={`text-xs font-medium w-6 h-6 rounded-full flex items-center justify-center ${activeTab === 'lessons' ? 'bg-[var(--color-accent)] text-white' : 'bg-[var(--color-surface-hover)] text-[var(--color-muted)]'}`}>{safeCourseData.stats.lessons}</span>
             </button>
-            <button onClick={() => setActiveTab('exercises')} className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium transition-colors ${activeTab === 'exercises' ? 'bg-blue-50 text-blue-600' : 'text-gray-600 hover:bg-gray-50'}`}>
-              <div className="flex items-center gap-3"><span className={activeTab === 'exercises' ? 'text-blue-500' : 'text-gray-400'}>‹›</span> Bài tập</div>
-              <span className={`text-xs font-bold w-6 h-6 rounded-full flex items-center justify-center ${activeTab === 'exercises' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-500'}`}>{safeCourseData.stats.exercises}</span>
+            <button onClick={() => setActiveTab('exercises')} className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium transition-colors ${activeTab === 'exercises' ? 'bg-[var(--color-cyan-soft)] text-[var(--color-cyan)]' : 'text-[var(--color-secondary)] hover:bg-[var(--color-page)]'}`}>
+              <div className="flex items-center gap-3"><span className={activeTab === 'exercises' ? 'text-[var(--color-cyan)]' : 'text-[var(--color-muted)]'}><ClipboardList size={16} strokeWidth={1.5} aria-hidden="true" /></span> Bài tập</div>
+              <span className={`text-xs font-medium w-6 h-6 rounded-full flex items-center justify-center ${activeTab === 'exercises' ? 'bg-[var(--color-cyan)] text-white' : 'bg-[var(--color-surface-hover)] text-[var(--color-muted)]'}`}>{safeCourseData.stats.exercises}</span>
             </button>
-            <button onClick={() => setActiveTab('quizzes')} className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium transition-colors ${activeTab === 'quizzes' ? 'bg-blue-50 text-blue-600' : 'text-gray-600 hover:bg-gray-50'}`}>
-              <div className="flex items-center gap-3"><span className={activeTab === 'quizzes' ? 'text-blue-500' : 'text-gray-400'}>📝</span> Kiểm tra</div>
-              <span className={`text-xs font-bold w-6 h-6 rounded-full flex items-center justify-center ${activeTab === 'quizzes' ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-500'}`}>{safeCourseData.stats.quizzes}</span>
+            <button onClick={() => setActiveTab('quizzes')} className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium transition-colors ${activeTab === 'quizzes' ? 'bg-[var(--color-violet-soft)] text-[var(--color-violet)]' : 'text-[var(--color-secondary)] hover:bg-[var(--color-page)]'}`}>
+              <div className="flex items-center gap-3"><span className={activeTab === 'quizzes' ? 'text-[var(--color-violet)]' : 'text-[var(--color-muted)]'}><ListChecks size={16} strokeWidth={1.5} aria-hidden="true" /></span> Kiểm tra</div>
+              <span className={`text-xs font-medium w-6 h-6 rounded-full flex items-center justify-center ${activeTab === 'quizzes' ? 'bg-[var(--color-violet)] text-white' : 'bg-[var(--color-surface-hover)] text-[var(--color-muted)]'}`}>{safeCourseData.stats.quizzes}</span>
             </button>
           </div>
           
@@ -885,10 +903,10 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
                 return (
                   <div key={chapter.id} className="mb-2">
                     <div 
-                      className="group w-full flex items-center justify-between px-2 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50 rounded-lg transition-colors cursor-pointer" 
+                      className="group w-full flex items-center justify-between px-2 py-2 text-sm font-medium text-[var(--color-ink)] hover:bg-[var(--color-page)] rounded-lg transition-colors cursor-pointer"
                       onClick={(e) => handleToggleChapter(chapter.id, e)}>
                       <div className="flex items-center gap-2 truncate">
-                        <span className="text-[10px] text-gray-400 shrink-0">{isExpanded ? '▼' : '▶'}</span>
+                        <span className="text-[var(--color-muted)] shrink-0">{isExpanded ? <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" /> : <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />}</span>
                         <span className="truncate">{chapter.title}</span>
                       </div>
                       <div className="flex items-center gap-1 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
@@ -907,8 +925,10 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
                               -1
                             );
                           }}
-                          className="rounded p-1 text-gray-500 hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-30"
-                        >↑</button>
+                          className="rounded p-1 text-[var(--color-muted)] hover:bg-[var(--color-line)] disabled:cursor-not-allowed disabled:opacity-30"
+                        >
+                          <ArrowUp size={16} strokeWidth={1.5} aria-hidden="true" />
+                        </button>
                         <button
                           type="button"
                           title="Chuyển chương xuống"
@@ -924,25 +944,27 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
                               1
                             );
                           }}
-                          className="rounded p-1 text-gray-500 hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-30"
-                        >↓</button>
-                        <button onClick={(e) => { e.stopPropagation(); openModal('edit-chapter', chapter.id, null, chapter.title); }} className="p-1 hover:bg-blue-100 rounded text-blue-500 text-xs">✏️</button>
-                        <button onClick={(e) => { e.stopPropagation(); handleDeleteChapter(chapter.id); }} className="p-1 hover:bg-red-100 rounded text-red-500 text-xs">🗑️</button>
+                          className="rounded p-1 text-[var(--color-muted)] hover:bg-[var(--color-line)] disabled:cursor-not-allowed disabled:opacity-30"
+                        >
+                          <ArrowDown size={16} strokeWidth={1.5} aria-hidden="true" />
+                        </button>
+                        <button onClick={(e) => { e.stopPropagation(); openModal('edit-chapter', chapter.id, null, chapter.title); }} aria-label="Sửa chương" className="rounded p-1 text-[var(--color-accent)] hover:bg-[var(--color-accent-soft)]"><Pencil size={16} strokeWidth={1.5} aria-hidden="true" /></button>
+                        <button onClick={(e) => { e.stopPropagation(); handleDeleteChapter(chapter.id); }} aria-label="Xóa chương" className="rounded p-1 text-[var(--color-muted)] hover:bg-[var(--color-line)]"><Trash2 size={16} strokeWidth={1.5} aria-hidden="true" /></button>
                       </div>
                     </div>
                     
                     {isExpanded && (
-                      <div className="ml-5 mt-1 border-l-2 border-gray-100 pl-3 flex flex-col gap-1">
+                      <div className="ml-5 mt-1 border-l-2 border-[var(--color-line)] pl-3 flex flex-col gap-1">
                         {chapter.lessons.map((lesson, lessonIndex) => (
                           <div 
                             key={lesson.id} 
                             onClick={() => handleSelectLesson(lesson.id)}
-                            className={`group flex items-center justify-between gap-2 px-2 py-1.5 text-[13px] rounded-md cursor-pointer transition-colors ${activeLessonId === lesson.id ? 'bg-blue-50 text-blue-700 font-semibold' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'}`}
+                            className={`group flex items-center justify-between gap-2 px-2 py-1.5 text-[13px] rounded-[var(--radius-control)] cursor-pointer transition-colors ${activeLessonId === lesson.id ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent)] font-medium' : 'text-[var(--color-secondary)] hover:bg-[var(--color-page)] hover:text-[var(--color-ink)]'}`}
                           >
                             <div className="flex items-center gap-2 truncate">
-                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${activeLessonId === lesson.id ? 'bg-blue-600' : 'bg-gray-300'}`}></span>
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${activeLessonId === lesson.id ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-line)]'}`}></span>
                               <span className="truncate">{lesson.title}</span>
-                              <span className={`shrink-0 rounded px-1 py-0.5 text-[9px] font-semibold ${lesson.isDraft ? 'bg-amber-50 text-amber-700' : 'bg-emerald-50 text-emerald-700'}`}>
+                              <span className={`shrink-0 rounded px-1 py-0.5 text-[9px] font-medium ${lesson.isDraft ? 'bg-[var(--color-warning-soft)] text-[var(--color-warning)]' : 'bg-[var(--color-success-soft)] text-[var(--color-success)]'}`}>
                                 {lesson.isDraft ? 'Draft' : 'Published'}
                               </span>
                             </div>
@@ -962,8 +984,10 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
                                      -1
                                    );
                                  }}
-                                 className="rounded p-1 text-gray-500 hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-30"
-                               >↑</button>
+                                 className="rounded p-1 text-[var(--color-muted)] hover:bg-[var(--color-line)] disabled:cursor-not-allowed disabled:opacity-30"
+                               >
+                          <ArrowUp size={16} strokeWidth={1.5} aria-hidden="true" />
+                        </button>
                                <button
                                  type="button"
                                  title="Chuyển bài học xuống"
@@ -979,15 +1003,17 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
                                      1
                                    );
                                  }}
-                                 className="rounded p-1 text-gray-500 hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-30"
-                               >↓</button>
-                               {lesson.isDraft && <button onClick={(e) => { e.stopPropagation(); openModal('edit-lesson', chapter.id, lesson.id, lesson.title); }} className="p-1 hover:bg-blue-200 rounded text-blue-600 text-[10px]">✏️</button>}
-                               <button onClick={(e) => { e.stopPropagation(); handleDeleteLesson(lesson.id); }} className="p-1 hover:bg-red-200 rounded text-red-600 text-[10px]">🗑️</button>
+                                 className="rounded p-1 text-[var(--color-muted)] hover:bg-[var(--color-line)] disabled:cursor-not-allowed disabled:opacity-30"
+                               >
+                          <ArrowDown size={16} strokeWidth={1.5} aria-hidden="true" />
+                        </button>
+                               {lesson.isDraft && <button onClick={(e) => { e.stopPropagation(); openModal('edit-lesson', chapter.id, lesson.id, lesson.title); }} aria-label="Sửa bài học" className="rounded p-1 text-[var(--color-accent)] hover:bg-[var(--color-accent-soft)]"><Pencil size={16} strokeWidth={1.5} aria-hidden="true" /></button>}
+                               <button onClick={(e) => { e.stopPropagation(); handleDeleteLesson(lesson.id); }} aria-label="Xóa bài học" className="rounded p-1 text-[var(--color-muted)] hover:bg-[var(--color-line)]"><Trash2 size={16} strokeWidth={1.5} aria-hidden="true" /></button>
                             </div>
                           </div>
                         ))}
-                        <button onClick={() => openModal('lesson', chapter.id)} className="flex items-center gap-2 px-2 py-1.5 text-[12px] text-blue-500 hover:text-blue-700 font-medium mt-1">
-                          + Thêm bài học
+                        <button onClick={() => openModal('lesson', chapter.id)} className="flex items-center gap-2 px-2 py-1.5 text-[12px] text-[var(--color-accent)] hover:text-[var(--color-accent)] font-medium mt-1">
+                          <Plus size={16} strokeWidth={1.5} aria-hidden="true" /> Thêm bài học
                         </button>
                       </div>
                     )}
@@ -998,38 +1024,38 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
           )}
           {/* KHỐI THỐNG KÊ & BỘ LỌC KHI Ở TAB BÀI TẬP */}
           {activeTab === 'exercises' && (
-            <div className="p-5 border-t border-gray-100">
-              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-3">Theo độ khó</p>
+            <div className="p-5 border-t border-[var(--color-line)]">
+              <p className="text-[11px] font-medium text-[var(--color-muted)] mb-3">Theo độ khó</p>
               <div className="space-y-1 mb-8">
-                <div onClick={() => setFilterDifficulty(filterDifficulty === 'Easy' ? 'All' : 'Easy')} className={`flex justify-between items-center text-sm p-2 rounded-lg cursor-pointer transition-colors ${filterDifficulty === 'Easy' ? 'bg-blue-50' : 'hover:bg-gray-50'}`}>
-                  <span className="px-2.5 py-1 bg-green-50 text-green-600 font-bold rounded-full text-[11px]">Easy</span>
-                  <span className="text-gray-500 font-medium text-xs">{exerciseStats.easy} bài</span>
+                <div onClick={() => setFilterDifficulty(filterDifficulty === 'Easy' ? 'All' : 'Easy')} className={`flex justify-between items-center text-sm p-2 rounded-lg cursor-pointer transition-colors ${filterDifficulty === 'Easy' ? 'bg-[var(--color-success-soft)]' : 'hover:bg-[var(--color-page)]'}`}>
+                  <span className="px-2.5 py-1 bg-[var(--color-success-soft)] text-[var(--color-success)] font-medium rounded-full text-[11px]">Easy</span>
+                  <span className="text-[var(--color-muted)] font-medium text-xs">{exerciseStats.easy} bài</span>
                 </div>
-                <div onClick={() => setFilterDifficulty(filterDifficulty === 'Medium' ? 'All' : 'Medium')} className={`flex justify-between items-center text-sm p-2 rounded-lg cursor-pointer transition-colors ${filterDifficulty === 'Medium' ? 'bg-blue-50' : 'hover:bg-gray-50'}`}>
-                  <span className="px-2.5 py-1 bg-orange-50 text-orange-500 font-bold rounded-full text-[11px]">Medium</span>
-                  <span className="text-gray-500 font-medium text-xs">{exerciseStats.medium} bài</span>
+                <div onClick={() => setFilterDifficulty(filterDifficulty === 'Medium' ? 'All' : 'Medium')} className={`flex justify-between items-center text-sm p-2 rounded-lg cursor-pointer transition-colors ${filterDifficulty === 'Medium' ? 'bg-[var(--color-warning-soft)]' : 'hover:bg-[var(--color-page)]'}`}>
+                  <span className="px-2.5 py-1 bg-[var(--color-warning-soft)] text-[var(--color-warning)] font-medium rounded-full text-[11px]">Medium</span>
+                  <span className="text-[var(--color-muted)] font-medium text-xs">{exerciseStats.medium} bài</span>
                 </div>
-                <div onClick={() => setFilterDifficulty(filterDifficulty === 'Hard' ? 'All' : 'Hard')} className={`flex justify-between items-center text-sm p-2 rounded-lg cursor-pointer transition-colors ${filterDifficulty === 'Hard' ? 'bg-blue-50' : 'hover:bg-gray-50'}`}>
-                  <span className="px-2.5 py-1 bg-red-50 text-red-600 font-bold rounded-full text-[11px]">Hard</span>
-                  <span className="text-gray-500 font-medium text-xs">{exerciseStats.hard} bài</span>
+                <div onClick={() => setFilterDifficulty(filterDifficulty === 'Hard' ? 'All' : 'Hard')} className={`flex justify-between items-center text-sm p-2 rounded-lg cursor-pointer transition-colors ${filterDifficulty === 'Hard' ? 'bg-[var(--color-danger-soft)]' : 'hover:bg-[var(--color-page)]'}`}>
+                  <span className="px-2.5 py-1 bg-[var(--color-danger-soft)] text-[var(--color-danger)] font-medium rounded-full text-[11px]">Hard</span>
+                  <span className="text-[var(--color-muted)] font-medium text-xs">{exerciseStats.hard} bài</span>
                 </div>
               </div>
 
-              <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-3">Trạng thái</p>
+              <p className="text-[11px] font-medium text-[var(--color-muted)] mb-3">Trạng thái</p>
               <div className="space-y-1">
-                <div onClick={() => setFilterStatus(filterStatus === 'Published' ? 'All' : 'Published')} className={`flex justify-between items-center text-sm p-2 rounded-lg cursor-pointer transition-colors ${filterStatus === 'Published' ? 'bg-blue-50' : 'hover:bg-gray-50'}`}>
+                <div onClick={() => setFilterStatus(filterStatus === 'Published' ? 'All' : 'Published')} className={`flex justify-between items-center text-sm p-2 rounded-lg cursor-pointer transition-colors ${filterStatus === 'Published' ? 'bg-[var(--color-success-soft)]' : 'hover:bg-[var(--color-page)]'}`}>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                    <span className={`font-medium ${filterStatus === 'Published' ? 'text-blue-700' : 'text-gray-600'}`}>Published</span>
+                    <span className="w-2 h-2 rounded-full bg-[var(--color-success)]"></span>
+                    <span className={`font-medium ${filterStatus === 'Published' ? 'text-[var(--color-success)]' : 'text-[var(--color-secondary)]'}`}>Published</span>
                   </div>
-                  <span className="text-gray-500 font-medium text-xs">{exerciseStats.published}</span>
+                  <span className="text-[var(--color-muted)] font-medium text-xs">{exerciseStats.published}</span>
                 </div>
-                <div onClick={() => setFilterStatus(filterStatus === 'Draft' ? 'All' : 'Draft')} className={`flex justify-between items-center text-sm p-2 rounded-lg cursor-pointer transition-colors ${filterStatus === 'Draft' ? 'bg-blue-50' : 'hover:bg-gray-50'}`}>
+                <div onClick={() => setFilterStatus(filterStatus === 'Draft' ? 'All' : 'Draft')} className={`flex justify-between items-center text-sm p-2 rounded-lg cursor-pointer transition-colors ${filterStatus === 'Draft' ? 'bg-[var(--color-warning-soft)]' : 'hover:bg-[var(--color-page)]'}`}>
                   <div className="flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-                    <span className={`font-medium ${filterStatus === 'Draft' ? 'text-blue-700' : 'text-gray-600'}`}>Draft</span>
+                    <span className="w-2 h-2 rounded-full bg-[var(--color-line)]"></span>
+                    <span className={`font-medium ${filterStatus === 'Draft' ? 'text-[var(--color-warning)]' : 'text-[var(--color-secondary)]'}`}>Draft</span>
                   </div>
-                  <span className="text-gray-500 font-medium text-xs">{exerciseStats.draft}</span>
+                  <span className="text-[var(--color-muted)] font-medium text-xs">{exerciseStats.draft}</span>
                 </div>
               </div>
             </div>
@@ -1038,22 +1064,22 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
         
         
         {activeTab === 'lessons' && courseData && (
-           <div className="p-4 border-t border-gray-100 bg-gray-50">
-             <button onClick={() => openModal('chapter')} className="w-full bg-blue-600 text-white py-2 rounded-lg text-sm font-semibold hover:bg-blue-700 transition-colors">
-               + Thêm Chapter
-             </button>
+           <div className="p-4 border-t border-[var(--color-line)] bg-[var(--color-page)]">
+              <button onClick={() => openModal('chapter')} className="inline-flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[var(--color-accent)] py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--color-accent-hover)]">
+                 <Plus size={16} strokeWidth={1.5} aria-hidden="true" className="shrink-0" /> Thêm chương
+              </button>
            </div>
         )}
       </div>
 
       {/* KHU VỰC NỘI DUNG CHÍNH (BÊN PHẢI) */}
-      <div className="flex-1 bg-white overflow-y-auto p-8 relative">
+      <div className="flex-1 bg-[var(--color-surface)] overflow-y-auto p-8 relative">
         <div className="mb-6 flex justify-end gap-3">
-          <button type="button" onClick={() => openCategoryModal('create')} className="inline-flex items-center gap-2 rounded-lg border border-blue-200 bg-white px-4 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-50">
+          <button type="button" onClick={() => openCategoryModal('create')} className="inline-flex items-center gap-2 rounded-lg border border-[var(--color-accent-line)] bg-[var(--color-surface)] px-4 py-2.5 text-sm font-medium text-[var(--color-accent)] hover:bg-[var(--color-accent-soft)]">
             <Plus size={16} />
             Thêm danh mục
           </button>
-          <button type="button" onClick={() => openModal('course')} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
+          <button type="button" onClick={() => openModal('course')} className="inline-flex items-center gap-2 rounded-lg bg-[var(--color-accent)] px-4 py-2.5 text-sm font-medium text-white hover:bg-[var(--color-accent-hover)]">
             <Plus size={16} />
             Tạo khóa học
           </button>
@@ -1061,12 +1087,12 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
 
         {!courseData ? (
           <div className="flex flex-col items-center justify-center h-full text-center">
-            <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center text-4xl mb-4 shadow-inner">📂</div>
-            <h2 className="text-xl font-bold text-gray-900 mb-2">Chưa có khóa học nào</h2>
-            <p className="text-gray-500 text-sm">Chọn <span className="font-semibold text-blue-600">Tạo khóa học</span> ở góc trên bên phải để bắt đầu.</p>
+            <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-[var(--color-page)] text-[var(--color-muted)]"><FolderOpen size={32} strokeWidth={1.5} aria-hidden="true" /></div>
+            <h2 className="text-xl font-medium text-[var(--color-ink)] mb-2">Chưa có khóa học nào</h2>
+            <p className="text-[var(--color-muted)] text-sm">Chọn <span className="font-medium text-[var(--color-accent)]">Tạo khóa học</span> ở góc trên bên phải để bắt đầu.</p>
           </div>
         ) : activeTab === 'lessons' && !activeLesson ? (
-          <div className="flex flex-col items-center justify-center h-full text-center text-gray-400">Chọn một bài học bên trái hoặc tạo bài học mới.</div>
+          <div className="flex flex-col items-center justify-center h-full text-center text-[var(--color-muted)]">Chọn một bài học bên trái hoặc tạo bài học mới.</div>
         ) : activeTab === 'lessons' && activeLesson ? (
           <div className="max-w-4xl mx-auto pb-12">
             
@@ -1074,22 +1100,22 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
             <div className="flex items-start justify-between mb-8">
               <div>
                 <div className="flex items-center gap-3 mb-2">
-                  <span className={`text-xs font-bold px-2 py-1 rounded ${activeLesson.isDraft ? 'text-amber-700 bg-amber-50' : 'text-emerald-600 bg-emerald-50'}`}>
-                    {activeLesson.isDraft ? 'Draft' : '✓ Published'}
+                  <span className={`text-xs font-medium px-2 py-1 rounded ${activeLesson.isDraft ? 'bg-[var(--color-warning-soft)] text-[var(--color-warning)]' : 'bg-[var(--color-success-soft)] text-[var(--color-success)]'}`}>
+                    {activeLesson.isDraft ? 'Draft' : 'Published'}
                   </span>
-                  <span className="text-xs font-medium text-blue-600">Bài học</span>
+                  <span className="text-xs font-medium text-[var(--color-accent)]">Bài học</span>
                 </div>
-                <h1 className="text-3xl font-bold text-gray-900">{activeLesson.title}</h1>
+                <h1 className="text-3xl font-medium text-[var(--color-ink)]">{activeLesson.title}</h1>
               </div>
               <div className="flex gap-3">
-              <button className="px-4 py-2 border border-gray-200 text-gray-700 font-semibold rounded-lg hover:bg-gray-50">
+              <button className="px-4 py-2 border border-[var(--color-line)] text-[var(--color-secondary)] font-medium rounded-lg hover:bg-[var(--color-page)]">
                     Preview
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleToggleLessonStatus()}
                     disabled={isUpdatingLessonStatus}
-                    className={`px-4 py-2 font-bold rounded-lg disabled:opacity-60 ${activeLesson.isDraft ? 'bg-blue-600 text-white hover:bg-blue-700' : 'border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'}`}
+                    className={`px-4 py-2 font-medium rounded-lg disabled:opacity-60 ${activeLesson.isDraft ? 'bg-[var(--color-success)] text-white hover:bg-[var(--color-success-hover)]' : 'border border-[var(--color-warning-line)] bg-[var(--color-warning-soft)] text-[var(--color-warning)] hover:bg-[var(--color-warning-line)]'}`}
                   >
                     {isUpdatingLessonStatus
                       ? 'Đang cập nhật...'
@@ -1099,16 +1125,16 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
             </div>
 
             {!activeLesson.isDraft && (
-              <p className="mb-6 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+              <p className="mb-6 rounded-lg border border-[var(--color-line)] bg-[var(--color-page)] p-3 text-sm text-[var(--color-secondary)]">
                 Bài học đã xuất bản và đang ở chế độ chỉ xem. Chuyển về Draft để sửa nội dung; học viên sẽ tạm thời không truy cập được.
               </p>
             )}
 
-            <section className="mb-6 rounded-xl border border-gray-200 p-6 shadow-sm">
+            <section className="mb-6 rounded-[var(--radius-card)] border border-[var(--color-line)] p-6">
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
-                  <h3 className="font-bold text-gray-900">Thời lượng dự kiến</h3>
-                  <p className="mt-1 text-xs text-gray-500">Thời lượng này được hiển thị cho học viên, tính bằng phút.</p>
+                  <h3 className="font-medium text-[var(--color-ink)]">Thời lượng dự kiến</h3>
+                  <p className="mt-1 text-xs text-[var(--color-muted)]">Thời lượng này được hiển thị cho học viên, tính bằng phút.</p>
                 </div>
                 {activeLesson.isDraft ? (
                   <div className="flex items-center gap-2">
@@ -1119,36 +1145,36 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
                       aria-label="Thời lượng bài học tính bằng phút"
                       value={durationInput}
                       onChange={(event) => setDurationInput(event.target.value)}
-                      className="w-28 rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                      className="w-28 rounded-lg border border-[var(--color-line)] px-3 py-2 text-sm"
                     />
-                    <span className="text-sm text-gray-600">phút</span>
+                    <span className="text-sm text-[var(--color-secondary)]">phút</span>
                     <button
                       type="button"
                       onClick={() => void handleSaveDuration()}
                       disabled={isSavingDuration}
-                      className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
+                      className="rounded-lg bg-[var(--color-accent)] px-3 py-2 text-sm font-medium text-white disabled:opacity-60"
                     >
                       {isSavingDuration ? 'Đang lưu...' : 'Lưu'}
                     </button>
                   </div>
                 ) : (
-                  <span className="text-sm font-semibold text-gray-700">
+                  <span className="text-sm font-medium text-[var(--color-secondary)]">
                     {activeLesson.durationMinutes > 0 ? `${activeLesson.durationMinutes} phút` : 'Chưa đặt'}
                   </span>
                 )}
               </div>
             </section>
 
-            <section className="mb-6 rounded-xl border border-gray-200 p-6 shadow-sm">
-              <h3 className="font-bold text-gray-900">Học viên hoàn thành bài</h3>
-              <p className="mt-1 text-sm text-gray-600">
+            <section className="mb-6 rounded-[var(--radius-card)] border border-[var(--color-line)] p-6">
+              <h3 className="font-medium text-[var(--color-ink)]">Học viên hoàn thành bài</h3>
+              <p className="mt-1 text-sm text-[var(--color-secondary)]">
                 {activeLesson.completedStudentCount} học viên đã hoàn thành
               </p>
               {activeLesson.completedStudents.length > 0 ? (
-                <ul className="mt-3 divide-y divide-gray-100 rounded-lg border border-gray-100">
+                <ul className="mt-3 divide-y divide-[var(--color-line)] rounded-lg border border-[var(--color-line)]">
                   {activeLesson.completedStudents.map((student) => (
-                    <li key={student.id} className="flex items-center gap-2 px-3 py-2 text-sm text-gray-700">
-                      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-50 text-xs font-bold text-blue-600">
+                    <li key={student.id} className="flex items-center gap-2 px-3 py-2 text-sm text-[var(--color-secondary)]">
+                      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[var(--color-accent-soft)] text-xs font-medium text-[var(--color-accent)]">
                         {student.name.slice(0, 1).toUpperCase()}
                       </span>
                       {student.name}
@@ -1156,15 +1182,15 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
                   ))}
                 </ul>
               ) : (
-                <p className="mt-3 text-sm text-gray-400">Chưa có học viên hoàn thành bài học này.</p>
+                <p className="mt-3 text-sm text-[var(--color-muted)]">Chưa có học viên hoàn thành bài học này.</p>
               )}
             </section>
 
-            <section className="mb-6 rounded-xl border border-gray-200 p-6 shadow-sm">
+            <section className="mb-6 rounded-[var(--radius-card)] border border-[var(--color-line)] p-6">
               <div className="mb-4 flex items-center justify-between gap-3">
                 <div>
-                  <h3 className="font-bold text-gray-900">Video và tài liệu slide</h3>
-                  <p className="mt-1 text-xs text-gray-500">Video YouTube/MP4 và slide PDF hoặc tải PPT/PPTX để chuyển thành PDF.</p>
+                  <h3 className="font-medium text-[var(--color-ink)]">Video và tài liệu slide</h3>
+                  <p className="mt-1 text-xs text-[var(--color-muted)]">Video YouTube/MP4 và slide PDF hoặc tải PPT/PPTX để chuyển thành PDF.</p>
                 </div>
                 {!isEditingMedia && activeLesson.isDraft ? (
                   <button
@@ -1175,7 +1201,7 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
                       setMediaError('');
                       setIsEditingMedia(true);
                     }}
-                    className="shrink-0 rounded-md bg-blue-50 px-3 py-1.5 text-xs font-medium text-blue-600 hover:bg-blue-100"
+                    className="shrink-0 rounded-[var(--radius-control)] bg-[var(--color-accent-soft)] px-3 py-1.5 text-xs font-medium text-[var(--color-accent)] hover:bg-[var(--color-accent-soft)]"
                   >
                     {activeLesson.hasVideo || activeLesson.hasSlide ? 'Sửa liên kết' : 'Thêm liên kết'}
                   </button>
@@ -1188,7 +1214,7 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
                         setMediaError('');
                       }}
                       disabled={isSavingMedia}
-                      className="rounded-md bg-gray-100 px-3 py-1.5 text-xs text-gray-600"
+                      className="rounded-[var(--radius-control)] bg-[var(--color-surface-hover)] px-3 py-1.5 text-xs text-[var(--color-secondary)]"
                     >
                       Hủy
                     </button>
@@ -1196,7 +1222,7 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
                       type="button"
                       onClick={() => void handleSaveMedia()}
                       disabled={isSavingMedia}
-                      className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
+                      className="rounded-[var(--radius-control)] bg-[var(--color-accent)] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-60"
                     >
                       {isSavingMedia ? 'Đang lưu...' : 'Lưu'}
                     </button>
@@ -1206,7 +1232,7 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
 
               {isEditingMedia ? (
                 <div className="space-y-4">
-                  <label className="block text-sm font-medium text-gray-700">
+                  <label className="block text-sm font-medium text-[var(--color-secondary)]">
                     Link video
                     <input
                       type="url"
@@ -1214,14 +1240,14 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
                       value={editVideoUrl}
                       onChange={(event) => setEditVideoUrl(event.target.value)}
                       placeholder="YouTube URL hoặc link trực tiếp .mp4"
-                      className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                      className="mt-1.5 w-full rounded-lg border border-[var(--color-line)] px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)] focus:ring-2 focus:ring-[var(--color-accent-line)]"
                     />
-                    <span className="mt-1 block text-xs font-normal text-gray-500">Để trống nếu bài học không có video. Link YouTube cần bật chế độ xem công khai/không công khai.</span>
+                    <span className="mt-1 block text-xs font-normal text-[var(--color-muted)]">Để trống nếu bài học không có video. Link YouTube cần bật chế độ xem công khai/không công khai.</span>
                   </label>
-                  <label className="block text-sm font-medium text-gray-700">
+                  <label className="block text-sm font-medium text-[var(--color-secondary)]">
                     Link slide PDF
                     {activeLesson.slideOriginalUrl && (
-                      <span className="mt-1 block text-xs font-normal text-blue-700">
+                      <span className="mt-1 block text-xs font-normal text-[var(--color-accent)]">
                         Bài học đang dùng PPT/PPTX đã tải lên. Để trống để giữ nguyên; tải file mới để thay thế.
                       </span>
                     )}
@@ -1232,12 +1258,12 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
                       onChange={(event) => setEditSlideUrl(event.target.value)}
                       disabled={Boolean(activeLesson.slideOriginalUrl)}
                       placeholder="Link PDF công khai"
-                      className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-gray-100"
+                      className="mt-1.5 w-full rounded-lg border border-[var(--color-line)] px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)] focus:ring-2 focus:ring-[var(--color-accent-line)] disabled:bg-[var(--color-surface-hover)]"
                     />
-                    <span className="mt-1 block text-xs font-normal text-gray-500">Để trống nếu bài học không có slide; link cần mở được mà không cần đăng nhập.</span>
+                    <span className="mt-1 block text-xs font-normal text-[var(--color-muted)]">Để trống nếu bài học không có slide; link cần mở được mà không cần đăng nhập.</span>
                   </label>
-                  <div className="rounded-lg border border-dashed border-blue-200 bg-blue-50/50 p-4">
-                    <label htmlFor="lesson-slide-upload" className="block text-sm font-medium text-gray-700">
+                  <div className="rounded-lg border border-dashed border-[var(--color-accent-line)] bg-[var(--color-accent-soft)]/50 p-4">
+                    <label htmlFor="lesson-slide-upload" className="block text-sm font-medium text-[var(--color-secondary)]">
                       Hoặc tải PowerPoint lên để chuyển thành PDF
                     </label>
                     <input
@@ -1248,89 +1274,89 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
                         setSlideFile(event.target.files?.[0] || null);
                         setMediaError('');
                       }}
-                      className="mt-2 block w-full text-sm text-gray-600 file:mr-3 file:rounded-md file:border-0 file:bg-blue-100 file:px-3 file:py-2 file:font-semibold file:text-blue-700 hover:file:bg-blue-200"
+                      className="mt-2 block w-full text-sm text-[var(--color-secondary)] file:mr-3 file:rounded-[var(--radius-control)] file:border-0 file:bg-[var(--color-accent-soft)] file:px-3 file:py-2 file:font-medium file:text-[var(--color-accent)] hover:file:bg-[var(--color-line)]"
                     />
-                    <p className="mt-1 text-xs text-gray-500">Chấp nhận .ppt/.pptx, tối đa 25 MB. Upload sẽ thay slide hiện tại.</p>
+                    <p className="mt-1 text-xs text-[var(--color-muted)]">Chấp nhận .ppt/.pptx, tối đa 25 MB. Upload sẽ thay slide hiện tại.</p>
                     {slideFile && (
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                        <span className="break-all text-xs text-gray-600">{slideFile.name}</span>
+                        <span className="break-all text-xs text-[var(--color-secondary)]">{slideFile.name}</span>
                         <button
                           type="button"
                           onClick={() => void handleUploadSlide()}
                           disabled={isUploadingSlide || isSavingMedia}
-                          className="rounded-md bg-blue-600 px-3 py-2 text-xs font-semibold text-white disabled:opacity-60"
+                          className="rounded-[var(--radius-control)] bg-[var(--color-accent)] px-3 py-2 text-xs font-medium text-white disabled:opacity-60"
                         >
                           {isUploadingSlide ? 'Đang tải và chuyển PDF...' : 'Tải lên và chuyển PDF'}
                         </button>
                       </div>
                     )}
                   </div>
-                  {mediaError && <p role="alert" className="text-sm text-red-600">{mediaError}</p>}
+                  {mediaError && <p role="alert" className="text-sm text-[var(--color-secondary)]">{mediaError}</p>}
                 </div>
               ) : (
                 <div className="space-y-2 text-sm">
-                  <p className="text-gray-600">
+                  <p className="text-[var(--color-secondary)]">
                     Video: {activeLesson.videoUrl
-                      ? <a href={activeLesson.videoUrl} target="_blank" rel="noopener noreferrer" className="break-all font-medium text-blue-600 hover:underline">{activeLesson.videoUrl}</a>
-                      : <span className="text-gray-400">Chưa thêm</span>}
+                      ? <a href={activeLesson.videoUrl} target="_blank" rel="noopener noreferrer" className="break-all font-medium text-[var(--color-accent)] hover:underline">{activeLesson.videoUrl}</a>
+                      : <span className="text-[var(--color-muted)]">Chưa thêm</span>}
                   </p>
-                  <p className="text-gray-600">
+                  <p className="text-[var(--color-secondary)]">
                     Slide: {activeLesson.slideOriginalUrl
                       ? <span className="inline-flex flex-wrap items-center gap-2">
-                          <span className="font-medium text-gray-700">Đã tải PPT/PPTX và chuyển PDF</span>
+                          <span className="font-medium text-[var(--color-secondary)]">Đã tải PPT/PPTX và chuyển PDF</span>
                           <button
                             type="button"
                             onClick={() => void downloadSlideFile(
                               activeLesson.slideOriginalUrl,
                               activeLesson.slideOriginalUrl.includes('.pptx') ? 'lesson-slide.pptx' : 'lesson-slide.ppt'
                             )}
-                            className="font-semibold text-blue-600 hover:underline"
+                            className="font-medium text-[var(--color-accent)] hover:underline"
                           >
                             Tải file gốc
                           </button>
                           {activeLesson.isDraft && <button
                             type="button"
                             onClick={() => void handleRemoveUploadedSlide()}
-                            className="font-semibold text-red-600 hover:underline"
+                            className="font-medium text-[var(--color-secondary)] hover:underline"
                           >
                             Gỡ slide
                           </button>}
                         </span>
                       : activeLesson.slideUrl
-                      ? <a href={activeLesson.slideUrl} target="_blank" rel="noopener noreferrer" className="break-all font-medium text-blue-600 hover:underline">{activeLesson.slideUrl}</a>
-                      : <span className="text-gray-400">Chưa thêm</span>}
+                      ? <a href={activeLesson.slideUrl} target="_blank" rel="noopener noreferrer" className="break-all font-medium text-[var(--color-accent)] hover:underline">{activeLesson.slideUrl}</a>
+                      : <span className="text-[var(--color-muted)]">Chưa thêm</span>}
                   </p>
                 </div>
               )}
             </section>
 
             {/* Khối 1: Mục tiêu học tập (Dữ liệu thật) */}
-            <div className="border border-gray-200 rounded-xl p-6 mb-6 shadow-sm">
+            <div className="border border-[var(--color-line)] rounded-[var(--radius-card)] p-6 mb-6">
               <div className="flex justify-between items-center mb-4">
-                <h3 className="font-bold text-gray-900">Mục tiêu học tập</h3>
+                <h3 className="font-medium text-[var(--color-ink)]">Mục tiêu học tập</h3>
                 {!isEditingObjectives ? (
                   activeLesson.isDraft ? (
                     <button
                       onClick={() => { setIsEditingObjectives(true); setEditObjectives([...activeLesson!.objectives]); }}
-                      className="text-xs text-blue-600 font-medium hover:underline flex items-center gap-1"
+                      className="text-xs text-[var(--color-accent)] font-medium hover:underline flex items-center gap-1"
                     >
-                      + Thêm / Sửa
+                      <Plus size={14} strokeWidth={1.5} aria-hidden="true" /> Thêm / Sửa
                     </button>
                   ) : null
                 ) : (
                   <div className="flex gap-2">
-                    <button onClick={() => setIsEditingObjectives(false)} className="text-xs text-gray-600 bg-gray-100 px-3 py-1.5 rounded-md">Hủy</button>
-                    <button onClick={() => handleUpdateLessonField('objectives', editObjectives)} className="text-xs text-white bg-blue-600 px-3 py-1.5 rounded-md">💾 Lưu</button>
+                    <button onClick={() => setIsEditingObjectives(false)} className="text-xs text-[var(--color-secondary)] bg-[var(--color-surface-hover)] px-3 py-1.5 rounded-[var(--radius-control)]">Hủy</button>
+                    <button onClick={() => handleUpdateLessonField('objectives', editObjectives)} className="text-xs text-white bg-[var(--color-accent)] px-3 py-1.5 rounded-[var(--radius-control)]">Lưu</button>
                   </div>
                 )}
               </div>
               
               {!isEditingObjectives ? (
                 <div className="space-y-3">
-                  {!activeLesson.objectives || activeLesson.objectives.length === 0 ? <p className="text-sm text-gray-400 italic">Chưa có mục tiêu học tập.</p> : null}
+                  {!activeLesson.objectives || activeLesson.objectives.length === 0 ? <p className="text-sm text-[var(--color-muted)] italic">Chưa có mục tiêu học tập.</p> : null}
                   {activeLesson.objectives?.map((obj, idx) => (
-                    <div key={idx} className="flex items-start gap-3 text-sm text-gray-700">
-                      <span className="w-5 h-5 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center text-[10px] font-bold mt-0.5 shrink-0">{idx + 1}</span>
+                    <div key={idx} className="flex items-start gap-3 text-sm text-[var(--color-secondary)]">
+                      <span className="w-5 h-5 rounded-full bg-[var(--color-accent-soft)] text-[var(--color-accent)] flex items-center justify-center text-[10px] font-medium mt-0.5 shrink-0">{idx + 1}</span>
                       {obj}
                     </div>
                   ))}
@@ -1339,102 +1365,102 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
                 <div className="space-y-3">
                   {editObjectives.map((obj, idx) => (
                     <div key={idx} className="flex gap-2">
-                      <input type="text" value={obj} onChange={(e) => { const newObjs = [...editObjectives]; newObjs[idx] = e.target.value; setEditObjectives(newObjs); }} className="flex-1 border border-gray-300 rounded-lg px-3 py-1.5 text-sm outline-none focus:border-blue-500" placeholder="Nhập mục tiêu học tập..." />
-                      <button onClick={() => setEditObjectives(editObjectives.filter((_, i) => i !== idx))} className="text-red-500 hover:bg-red-50 px-2 rounded-lg">🗑️</button>
+                      <input type="text" value={obj} onChange={(e) => { const newObjs = [...editObjectives]; newObjs[idx] = e.target.value; setEditObjectives(newObjs); }} className="flex-1 border border-[var(--color-line)] rounded-lg px-3 py-1.5 text-sm outline-none focus:border-[var(--color-accent)]" placeholder="Nhập mục tiêu học tập..." />
+                      <button onClick={() => setEditObjectives(editObjectives.filter((_, i) => i !== idx))} aria-label="Xóa mục tiêu" className="rounded-lg px-2 text-[var(--color-muted)] hover:bg-[var(--color-surface-hover)]"><Trash2 size={16} strokeWidth={1.5} aria-hidden="true" /></button>
                     </div>
                   ))}
-                  <button onClick={() => setEditObjectives([...editObjectives, ''])} className="text-xs font-medium text-blue-600">+ Thêm dòng mới</button>
+                  <button onClick={() => setEditObjectives([...editObjectives, ''])} className="text-xs font-medium text-[var(--color-accent)]"><Plus size={14} strokeWidth={1.5} aria-hidden="true" /> Thêm dòng mới</button>
                 </div>
               )}
             </div>
 
             {/* Khối 2: Nội dung bài học (Dữ liệu thật) */}
-            <div className="border border-gray-200 rounded-xl p-6 mb-6 shadow-sm">
+            <div className="border border-[var(--color-line)] rounded-[var(--radius-card)] p-6 mb-6">
               <div className="flex justify-between items-center mb-4">
-                <h3 className="font-bold text-gray-900">Nội dung bài học</h3>
+                <h3 className="font-medium text-[var(--color-ink)]">Nội dung bài học</h3>
                 {!isEditingContent ? (
                   activeLesson.isDraft ? (
                     <button
                       onClick={() => { setIsEditingContent(true); setEditContentValue(activeLesson.content); }}
-                      className="text-xs text-blue-600 font-medium hover:underline bg-blue-50 px-3 py-1.5 rounded-md flex items-center gap-1"
+                      className="text-xs text-[var(--color-accent)] font-medium hover:underline bg-[var(--color-accent-soft)] px-3 py-1.5 rounded-[var(--radius-control)] flex items-center gap-1"
                     >
-                      ✏️ Sửa nội dung
+                      <Pencil size={14} strokeWidth={1.5} aria-hidden="true" /> Sửa nội dung
                     </button>
                   ) : null
                 ) : (
                   <div className="flex gap-2">
-                    <button onClick={() => setIsEditingContent(false)} className="text-xs text-gray-600 font-medium hover:bg-gray-100 px-3 py-1.5 rounded-md">Hủy</button>
-                    <button onClick={() => handleUpdateLessonField('content', editContentValue)} className="text-xs text-white bg-blue-600 font-medium hover:bg-blue-700 px-3 py-1.5 rounded-md">💾 Lưu thay đổi</button>
+                    <button onClick={() => setIsEditingContent(false)} className="text-xs text-[var(--color-secondary)] font-medium hover:bg-[var(--color-surface-hover)] px-3 py-1.5 rounded-[var(--radius-control)]">Hủy</button>
+                    <button onClick={() => handleUpdateLessonField('content', editContentValue)} className="text-xs text-white bg-[var(--color-accent)] font-medium hover:bg-[var(--color-accent-hover)] px-3 py-1.5 rounded-[var(--radius-control)]">Lưu thay đổi</button>
                   </div>
                 )}
               </div>
               
               {isEditingContent ? (
                 <textarea 
-                  className="w-full h-48 p-4 border border-blue-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm bg-white leading-relaxed shadow-inner"
+                  className="w-full h-48 p-4 border border-[var(--color-accent-line)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--color-accent-line)] text-sm bg-[var(--color-surface)] leading-relaxed"
                   value={editContentValue}
                   onChange={(e) => setEditContentValue(e.target.value)}
                   placeholder="Nhập nội dung HTML hoặc văn bản tại đây..."
                 />
               ) : (
                 <div 
-                  className="bg-gray-50 p-6 rounded-lg border border-gray-100 text-sm text-gray-700 leading-relaxed font-mono min-h-30 shadow-inner prose max-w-none"
-                  dangerouslySetInnerHTML={{ __html: activeLesson.content }} 
+                  className="bg-[var(--color-page)] p-6 rounded-lg border border-[var(--color-line)] text-sm text-[var(--color-secondary)] leading-relaxed font-mono min-h-30 prose max-w-none"
+                  dangerouslySetInnerHTML={{ __html: sanitizeLessonContent(activeLesson.content) }} 
                 />
               )}
             </div>
 
             {/* Khối 3: Code Example (Dữ liệu thật) */}
-            <div className="border border-gray-200 rounded-xl p-6 mb-6 shadow-sm">
+            <div className="border border-[var(--color-line)] rounded-[var(--radius-card)] p-6 mb-6">
               <div className="flex justify-between items-center mb-4">
-                <h3 className="font-bold text-gray-900">Code Example</h3>
+                <h3 className="font-medium text-[var(--color-ink)]">Code Example</h3>
                 {!isEditingCode ? (
                   activeLesson.isDraft ? (
                     <button
                       onClick={() => { setIsEditingCode(true); setEditCodeValue(activeLesson!.codeExample); }}
-                      className="text-xs text-blue-600 font-medium hover:underline flex items-center gap-1"
+                      className="text-xs text-[var(--color-accent)] font-medium hover:underline flex items-center gap-1"
                     >
-                      ✏️ Sửa code
+                      <Pencil size={14} strokeWidth={1.5} aria-hidden="true" /> Sửa code
                     </button>
                   ) : null
                 ) : (
                   <div className="flex gap-2">
-                    <button onClick={() => setIsEditingCode(false)} className="text-xs text-gray-600 bg-gray-100 px-3 py-1.5 rounded-md">Hủy</button>
-                    <button onClick={() => handleUpdateLessonField('codeExample', editCodeValue)} className="text-xs text-white bg-blue-600 px-3 py-1.5 rounded-md">💾 Lưu code</button>
+                    <button onClick={() => setIsEditingCode(false)} className="text-xs text-[var(--color-secondary)] bg-[var(--color-surface-hover)] px-3 py-1.5 rounded-[var(--radius-control)]">Hủy</button>
+                    <button onClick={() => handleUpdateLessonField('codeExample', editCodeValue)} className="text-xs text-white bg-[var(--color-accent)] px-3 py-1.5 rounded-[var(--radius-control)]">Lưu code</button>
                   </div>
                 )}
               </div>
               
               {isEditingCode ? (
                 <textarea 
-                  className="w-full h-48 p-4 border border-blue-400 rounded-lg bg-[#0f172a] text-green-400 font-mono text-sm outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full h-48 p-4 border border-[var(--color-accent-line)] rounded-lg bg-[#0f172a] text-green-400 font-mono text-sm outline-none focus:ring-2 focus:ring-[var(--color-accent-line)]"
                   value={editCodeValue}
                   onChange={(e) => setEditCodeValue(e.target.value)}
                   placeholder="Nhập đoạn mã Python của bạn vào đây..."
                 />
               ) : (
-                <div className="bg-[#0f172a] p-5 rounded-xl text-sm font-mono text-gray-300 shadow-inner overflow-x-auto relative min-h-25 whitespace-pre-wrap">
-                  {!activeLesson.codeExample ? <span className="text-gray-500 italic">Chưa có Code Example.</span> : activeLesson.codeExample}
+                <div className="bg-[#0f172a] p-5 rounded-[var(--radius-card)] text-sm font-mono text-gray-300 overflow-x-auto relative min-h-25 whitespace-pre-wrap">
+                  {!activeLesson.codeExample ? <span className="text-[var(--color-muted)] italic">Chưa có Code Example.</span> : activeLesson.codeExample}
                 </div>
               )}
             </div>
 
             {/* Khối 4: Bài tập liên kết (Dữ liệu thật) */}
-            <div className="border border-gray-200 rounded-xl p-6 shadow-sm mb-10">
+            <div className="border border-[var(--color-line)] rounded-[var(--radius-card)] p-6 mb-10">
               <div className="flex justify-between items-center mb-4">
-                <h3 className="font-bold text-gray-900">Bài tập liên kết ({activeLesson.exercises?.length || 0})</h3>
-                {activeLesson.isDraft && <button onClick={() => openModal('exercise', null, activeLesson!.id)} className="text-xs text-blue-600 hover:underline font-medium">+ Thêm bài tập</button>}
+                <h3 className="font-medium text-[var(--color-ink)]">Bài tập liên kết ({activeLesson.exercises?.length || 0})</h3>
+                {activeLesson.isDraft && <button onClick={() => openModal('exercise', null, activeLesson!.id)} className="text-xs text-[var(--color-accent)] hover:underline font-medium"><Plus size={14} strokeWidth={1.5} aria-hidden="true" /> Thêm bài tập</button>}
               </div>
               
               <div className="space-y-3">
-                {!activeLesson.exercises || activeLesson.exercises.length === 0 ? <p className="text-sm text-gray-400 italic">Chưa có bài tập nào được tạo.</p> : null}
+                {!activeLesson.exercises || activeLesson.exercises.length === 0 ? <p className="text-sm text-[var(--color-muted)] italic">Chưa có bài tập nào được tạo.</p> : null}
                 {activeLesson.exercises?.map(ex => (
-                  <div key={ex.id} className="flex items-center justify-between border border-gray-100 rounded-lg p-3 bg-white hover:border-blue-200 transition-colors cursor-pointer group">
+                  <div key={ex.id} className="flex items-center justify-between border border-[var(--color-line)] rounded-lg p-3 bg-[var(--color-surface)] hover:border-[var(--color-accent-line)] transition-colors cursor-pointer group">
                      <div className="flex items-center gap-4">
-                        <span className="text-xs font-semibold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-md">Exercise</span>
-                        <span className="text-sm font-medium text-gray-700">{ex.title}</span>
+                        <span className="text-xs font-medium text-[var(--color-accent)] bg-[var(--color-accent-soft)] px-2.5 py-1 rounded-[var(--radius-control)]">Bài tập</span>
+                        <span className="text-sm font-medium text-[var(--color-secondary)]">{ex.title}</span>
                      </div>
-                     <button onClick={() => handleDeleteExercise(ex.id)} className="text-gray-300 hover:text-red-500 font-bold opacity-0 group-hover:opacity-100 transition-opacity text-xl">×</button>
+                     <button onClick={() => handleDeleteExercise(ex.id)} aria-label="Xóa bài tập" className="text-[var(--color-muted)] opacity-0 transition-opacity hover:text-[var(--color-ink)] group-hover:opacity-100"><Trash2 size={16} strokeWidth={1.5} aria-hidden="true" /></button>
                   </div>
                 ))}
               </div>
@@ -1467,44 +1493,46 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
             role="dialog"
             aria-modal="true"
             aria-labelledby="course-editor-title"
-            className="w-full max-w-xl rounded-2xl bg-white p-6 shadow-xl"
+            className="w-full max-w-xl rounded-[var(--radius-card)] bg-[var(--color-surface)] p-6"
           >
             <div className="mb-5 flex items-center justify-between">
-              <h2 id="course-editor-title" className="text-xl font-bold text-gray-900">Cập nhật khóa học</h2>
+              <h2 id="course-editor-title" className="text-xl font-medium text-[var(--color-ink)]">Cập nhật khóa học</h2>
               <button
                 type="button"
                 onClick={() => setIsCourseEditorOpen(false)}
                 disabled={isSavingCourse}
                 aria-label="Đóng"
-                className="text-xl text-gray-400 hover:text-gray-700 disabled:opacity-50"
-              >×</button>
+                className="text-xl text-[var(--color-muted)] hover:text-[var(--color-secondary)] disabled:opacity-50"
+              >
+                <X size={18} strokeWidth={1.5} aria-hidden="true" />
+              </button>
             </div>
             <div className="space-y-4">
-              <label className="block text-sm font-medium text-gray-700">
+              <label className="block text-sm font-medium text-[var(--color-secondary)]">
                 Tên khóa học
                 <input
                   type="text"
                   maxLength={200}
                   value={courseTitleInput}
                   onChange={(event) => setCourseTitleInput(event.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500"
+                  className="mt-1.5 w-full rounded-lg border border-[var(--color-line)] px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
                 />
               </label>
-              <label className="block text-sm font-medium text-gray-700">
+              <label className="block text-sm font-medium text-[var(--color-secondary)]">
                 Mô tả
                 <textarea
                   rows={4}
                   value={courseDescriptionInput}
                   onChange={(event) => setCourseDescriptionInput(event.target.value)}
-                  className="mt-1.5 w-full resize-y rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500"
+                  className="mt-1.5 w-full resize-y rounded-lg border border-[var(--color-line)] px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
                 />
               </label>
-              <label className="block text-sm font-medium text-gray-700">
+              <label className="block text-sm font-medium text-[var(--color-secondary)]">
                 Danh mục
                 <select
                   value={courseCategoryInput}
                   onChange={(event) => setCourseCategoryInput(event.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500"
+                  className="mt-1.5 w-full rounded-lg border border-[var(--color-line)] px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
                 >
                   {courseData.categories.map((category) => (
                     <option key={category.id} value={category.id}>{category.name}</option>
@@ -1517,13 +1545,13 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
                 type="button"
                 onClick={() => setIsCourseEditorOpen(false)}
                 disabled={isSavingCourse}
-                className="rounded-lg bg-gray-100 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-200 disabled:opacity-50"
+                className="rounded-lg bg-[var(--color-surface-hover)] px-4 py-2 text-sm font-medium text-[var(--color-secondary)] hover:bg-[var(--color-line)] disabled:opacity-50"
               >Hủy</button>
               <button
                 type="button"
                 onClick={() => void handleSaveCourse()}
                 disabled={isSavingCourse}
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                className="rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--color-accent-hover)] disabled:opacity-50"
               >{isSavingCourse ? 'Đang lưu...' : 'Lưu thay đổi'}</button>
             </div>
           </section>
@@ -1535,10 +1563,10 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
             role="dialog"
             aria-modal="true"
             aria-labelledby="category-modal-title"
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+            className="w-full max-w-md rounded-[var(--radius-card)] bg-[var(--color-surface)] p-6"
           >
             <div className="mb-5 flex items-center justify-between">
-              <h2 id="category-modal-title" className="text-xl font-bold text-gray-900">
+              <h2 id="category-modal-title" className="text-xl font-medium text-[var(--color-ink)]">
                 {categoryMode === 'edit' ? 'Sửa danh mục' : 'Thêm danh mục'}
               </h2>
               <button
@@ -1546,27 +1574,29 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
                 onClick={() => setIsCategoryModalOpen(false)}
                 disabled={isSavingCategory}
                 aria-label="Đóng"
-                className="text-xl text-gray-400 hover:text-gray-700 disabled:opacity-50"
-              >×</button>
+                className="text-xl text-[var(--color-muted)] hover:text-[var(--color-secondary)] disabled:opacity-50"
+              >
+                <X size={18} strokeWidth={1.5} aria-hidden="true" />
+              </button>
             </div>
             <div className="space-y-4">
-              <label className="block text-sm font-medium text-gray-700">
+              <label className="block text-sm font-medium text-[var(--color-secondary)]">
                 Tên danh mục
                 <input
                   type="text"
                   maxLength={100}
                   value={categoryNameInput}
                   onChange={(event) => setCategoryNameInput(event.target.value)}
-                  className="mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500"
+                  className="mt-1.5 w-full rounded-lg border border-[var(--color-line)] px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
                 />
               </label>
-              <label className="block text-sm font-medium text-gray-700">
+              <label className="block text-sm font-medium text-[var(--color-secondary)]">
                 Mô tả
                 <textarea
                   rows={4}
                   value={categoryDescriptionInput}
                   onChange={(event) => setCategoryDescriptionInput(event.target.value)}
-                  className="mt-1.5 w-full resize-y rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500"
+                  className="mt-1.5 w-full resize-y rounded-lg border border-[var(--color-line)] px-3 py-2 text-sm outline-none focus:border-[var(--color-accent)]"
                 />
               </label>
             </div>
@@ -1575,13 +1605,13 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
                 type="button"
                 onClick={() => setIsCategoryModalOpen(false)}
                 disabled={isSavingCategory}
-                className="rounded-lg bg-gray-100 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-200 disabled:opacity-50"
+                className="rounded-lg bg-[var(--color-surface-hover)] px-4 py-2 text-sm font-medium text-[var(--color-secondary)] hover:bg-[var(--color-line)] disabled:opacity-50"
               >Hủy</button>
               <button
                 type="button"
                 onClick={() => void handleSaveCategory()}
                 disabled={isSavingCategory}
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                className="rounded-lg bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--color-accent-hover)] disabled:opacity-50"
               >{isSavingCategory ? 'Đang lưu...' : 'Lưu dữ liệu'}</button>
             </div>
           </section>
@@ -1589,26 +1619,26 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
       )}
       {isModalOpen && (
         <div className="absolute inset-0 bg-black/40 flex items-center justify-center z-50 rounded-lg">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg p-6">
+          <div className="bg-[var(--color-surface)] rounded-[var(--radius-card)] w-full max-w-lg p-6">
             
             {/* Header Modal */}
             <div className="flex justify-between items-center mb-6">
-              <h3 className="text-lg font-bold text-gray-900">
+              <h3 className="text-lg font-medium text-[var(--color-ink)]">
                 {modalType === 'course' ? 'Tạo khóa học mới' : 
-                 modalType === 'chapter' ? 'Tạo Chapter mới' : 
-                 modalType === 'lesson' ? 'Tạo Bài học mới' : 
+                 modalType === 'chapter' ? 'Tạo chương mới' :
+                 modalType === 'lesson' ? 'Tạo bài học mới' :
                  modalType === 'exercise' ? 'Tạo bài tập mới' : 
                  modalType === 'quiz' ? 'Tạo quiz mới' :
-                 modalType === 'edit-chapter' ? 'Đổi tên Chapter' : 
-                 modalType === 'edit-lesson' ? 'Đổi tên Bài học' : 'Nhập thông tin'}
+                 modalType === 'edit-chapter' ? 'Đổi tên chương' :
+                 modalType === 'edit-lesson' ? 'Đổi tên bài học' : 'Nhập thông tin'}
               </h3>
-              <button onClick={() => setIsModalOpen(false)} className="text-gray-400 hover:text-gray-600 text-xl font-bold">✕</button>
+              <button onClick={() => setIsModalOpen(false)} aria-label="Đóng" className="text-[var(--color-muted)] hover:text-[var(--color-secondary)]"><X size={18} strokeWidth={1.5} aria-hidden="true" /></button>
             </div>
 
             {/* Vùng nhập liệu */}
             <div className="space-y-4 mb-8">
               <div>
-                <label className="text-xs font-bold text-gray-500 block mb-1">
+                <label className="text-xs font-medium text-[var(--color-muted)] block mb-1">
                   {modalType === 'exercise' ? 'Tên bài tập' : modalType === 'quiz' ? 'Tên quiz' : 'Tiêu đề'}
                 </label>
                 <input 
@@ -1616,7 +1646,7 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
                   placeholder={modalType === 'exercise' ? "VD: Calculate Factorial" : modalType === 'quiz' ? "VD: Chapter 3 Assessment" : "Nhập tiêu đề..."} 
                   value={modalInput}
                   onChange={(e) => setModalInput(e.target.value)}
-                  className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none text-sm font-medium text-gray-800"
+                  className="w-full border border-[var(--color-line)] rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-[var(--color-accent-line)] focus:outline-none text-sm font-medium text-[var(--color-ink)]"
                   autoFocus
                 />
               </div>
@@ -1624,20 +1654,20 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
               {modalType === 'course' && (
                 <>
                   <div>
-                    <label className="text-xs font-bold text-gray-500 block mb-1">Mô tả</label>
+                    <label className="text-xs font-medium text-[var(--color-muted)] block mb-1">Mô tả</label>
                     <textarea
                       rows={4}
                       value={newCourseDescription}
                       onChange={(e) => setNewCourseDescription(e.target.value)}
-                      className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none text-sm font-medium text-gray-800"
+                      className="w-full border border-[var(--color-line)] rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-[var(--color-accent-line)] focus:outline-none text-sm font-medium text-[var(--color-ink)]"
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-bold text-gray-500 block mb-1">Danh mục</label>
+                    <label className="text-xs font-medium text-[var(--color-muted)] block mb-1">Danh mục</label>
                     <select
                       value={newCourseCategoryId}
                       onChange={(e) => setNewCourseCategoryId(e.target.value)}
-                      className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none text-sm font-medium text-gray-800"
+                      className="w-full border border-[var(--color-line)] rounded-lg px-4 py-2.5 focus:ring-2 focus:ring-[var(--color-accent-line)] focus:outline-none text-sm font-medium text-[var(--color-ink)]"
                     >
                       {categories.map((category) => (
                         <option key={category.id} value={category.id}>{category.name}</option>
@@ -1649,17 +1679,17 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
 
               {/* Hiện Dropdown Chủ đề khi tạo Bài tập hoặc Quiz */}
               {(modalType === 'exercise' || modalType === 'quiz') && (
-                <div className="flex gap-4">
+                <div className="flex flex-wrap gap-4">
                   <div className="flex-[2]">
-                    <label className="text-xs font-bold text-gray-500 block mb-1">Chủ đề (Chapter)</label>
+                    <label className="text-xs font-medium text-[var(--color-muted)] block mb-1">Chủ đề (Chapter)</label>
                     <select 
                       value={targetLessonId || ''} 
                       onChange={(e) => setTargetLessonId(Number(e.target.value))}
-                      className="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none font-medium text-gray-800"
+                      className="w-full border border-[var(--color-line)] rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-[var(--color-accent-line)] outline-none font-medium text-[var(--color-ink)]"
                     >
                       <option value="" disabled>-- Chọn bài học --</option>
                       {courseData?.chapters.map(ch => (
-                        <optgroup key={ch.id} label={`📂 ${ch.title}`}>
+                        <optgroup key={ch.id} label={ch.title}>
                           {ch.lessons.map(l => (
                             <option key={l.id} value={l.id}>{l.title}</option>
                           ))}
@@ -1670,23 +1700,37 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
                   
                   {/* Cột bên phải: Độ khó (Exercise) hoặc Thời gian (Quiz) */}
                   {modalType === 'exercise' ? (
-                    <div className="flex-1">
-                      <label className="text-xs font-bold text-gray-500 block mb-1">Độ khó</label>
-                      <select 
-                        value={modalDifficulty} 
-                        onChange={(e) => setModalDifficulty(e.target.value)}
-                        className="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 outline-none font-medium text-gray-800"
-                      >
-                        <option value="Easy">Easy</option>
-                        <option value="Medium">Medium</option>
-                        <option value="Hard">Hard</option>
-                      </select>
-                    </div>
+                    <>
+                      <div className="flex-1">
+                        <label className="text-xs font-medium text-[var(--color-muted)] block mb-1">Độ khó</label>
+                        <select 
+                          value={modalDifficulty} 
+                          onChange={(e) => setModalDifficulty(e.target.value)}
+                          className="w-full border border-[var(--color-line)] rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-[var(--color-accent-line)] outline-none font-medium text-[var(--color-ink)]"
+                        >
+                          <option value="Easy">Easy</option>
+                          <option value="Medium">Medium</option>
+                          <option value="Hard">Hard</option>
+                        </select>
+                      </div>
+                      <div className="flex-1">
+                        <label className="text-xs font-medium text-[var(--color-muted)] block mb-1">Loại bài tập</label>
+                        <select 
+                          value={modalExerciseSubtype} 
+                          onChange={(e) => setModalExerciseSubtype(e.target.value as ExerciseSubtype)}
+                          className="w-full border border-[var(--color-line)] rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-[var(--color-accent-line)] outline-none font-medium text-[var(--color-ink)]"
+                        >
+                          <option value="code">Code</option>
+                          <option value="multipleChoice">Trắc nghiệm</option>
+                          <option value="theory">Lý thuyết</option>
+                        </select>
+                      </div>
+                    </>
                   ) : (
                     <div className="flex-1">
-                       <label className="text-xs font-bold text-gray-500 block mb-1">Thời gian (phút)</label>
+                       <label className="text-xs font-medium text-[var(--color-muted)] block mb-1">Thời gian (phút)</label>
                        {/* Input bị mờ đi vì thời gian sẽ được tinh chỉnh chi tiết trong trình Editor */}
-                       <input type="number" defaultValue={15} disabled className="w-full border border-gray-200 bg-gray-50 rounded-lg px-3 py-2.5 text-sm outline-none font-medium text-gray-500 cursor-not-allowed" title="Chỉnh sửa chi tiết bên trong Editor" />
+                       <input type="number" defaultValue={15} disabled className="w-full border border-[var(--color-line)] bg-[var(--color-page)] rounded-lg px-3 py-2.5 text-sm outline-none font-medium text-[var(--color-muted)] cursor-not-allowed" title="Chỉnh sửa chi tiết bên trong Editor" />
                     </div>
                   )}
                 </div>
@@ -1695,10 +1739,10 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
 
             {/* Các nút bấm */}
             <div className="flex justify-end gap-3">
-              <button onClick={() => setIsModalOpen(false)} className="px-6 py-2.5 text-gray-600 bg-gray-50 hover:bg-gray-100 rounded-xl text-sm font-semibold transition-colors">
+              <button onClick={() => setIsModalOpen(false)} className="px-6 py-2.5 text-[var(--color-secondary)] bg-[var(--color-page)] hover:bg-[var(--color-surface-hover)] rounded-[var(--radius-card)] text-sm font-medium transition-colors">
                 Hủy
               </button>
-              <button onClick={handleSaveModal} disabled={isSubmitting} className="px-6 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 transition-colors disabled:opacity-50">
+              <button onClick={handleSaveModal} disabled={isSubmitting} className="px-6 py-2.5 bg-[var(--color-accent)] text-white rounded-[var(--radius-card)] text-sm font-medium hover:bg-[var(--color-accent-hover)] transition-colors disabled:opacity-50">
                 {isSubmitting ? 'Đang xử lý...' : (modalType === 'exercise' || modalType === 'quiz') ? '+ Tạo & mở editor' : 'Lưu dữ liệu'}
               </button>
             </div>

@@ -7,42 +7,20 @@ const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 
 const app = express();
-app.use(cors());
+const allowedOrigins = [process.env.FRONTEND_URL].filter(Boolean).map((origin) => origin.replace(/\/$/, ''));
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin.replace(/\/$/, ''))) {
+      return callback(null, true);
+    }
+    return callback(null, false);
+  }
+}));
 app.use(express.json());
 
 // API kiểm tra trạng thái Backend
 app.get('/api/health', (req, res) => {
   res.json({ status: 'OK', message: 'Backend Node.js đang hoạt động tốt!' });
-});
-
-// 2. API Test kết nối SQL Server
-app.get('/api/test-db', async (req, res) => {
-  try {
-    // Thử thêm 1 Role "Admin" vào SQL Server 
-    // (Dùng upsert để nếu f5 nhiều lần không bị lỗi trùng lặp)
-    await prisma.roles.upsert({
-      where: { RoleName: 'Admin' },
-      update: {},
-      create: { RoleName: 'Admin' },
-    });
-
-    // Lấy toàn bộ dữ liệu trong bảng Roles ra
-    const allRoles = await prisma.roles.findMany();
-
-    // Trả kết quả về cho trình duyệt
-    res.json({
-      success: true,
-      message: 'Kết nối SQL Server qua Prisma THÀNH CÔNG RỰC RỠ!',
-      data: allRoles
-    });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ 
-      success: false, 
-      message: 'Lỗi kết nối DB', 
-      error: error.message 
-    });
-  }
 });
 
 app.use(express.json());
@@ -51,17 +29,31 @@ app.use(express.json());
 const authRoutes = require('./routes/auth/authRoutes');
 app.use('/api/auth', authRoutes);
 
+const { cleanupExerciseCodeDrafts } = require('./controllers/student/studentController');
+const EXERCISE_DRAFT_CLEANUP_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const scheduleExerciseDraftCleanup = () => {
+  const run = () => {
+    void cleanupExerciseCodeDrafts().catch((error) => {
+      console.error('Lỗi dọn nháp bài tập cũ:', error);
+    });
+  };
+  run();
+  const timer = setInterval(run, EXERCISE_DRAFT_CLEANUP_INTERVAL_MS);
+  if (typeof timer.unref === 'function') timer.unref();
+};
+
 // 2. Khu vực dành riêng cho Sinh viên
 const studentRoutes = require('./routes/student/studentRoutes');
 app.use('/api/student', studentRoutes);
-
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  console.log(`Server Backend đang chạy tại http://localhost:${PORT}`);
-});
 
 const teacherRoutes = require('./routes/teacher/teacherRoutes');
 app.use('/api/teacher', teacherRoutes);
 
 const adminUserRoutes = require('./routes/admin/userRoutes');
 app.use('/api/admin', adminUserRoutes);
+
+const PORT = process.env.PORT || 5000;
+app.listen(PORT, () => {
+  console.log(`Server Backend đang chạy tại http://localhost:${PORT}`);
+  scheduleExerciseDraftCleanup();
+});

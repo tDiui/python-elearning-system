@@ -5,8 +5,10 @@ const crypto = require('crypto');
 const nodemailer = require('nodemailer');
 
 const prisma = new PrismaClient();
-// Khóa bí mật để tạo Token (Sau này nên đưa vào file .env)
-const JWT_SECRET = process.env.JWT_SECRET || 'pylearn_secret_key_2026';
+if (!process.env.JWT_SECRET) {
+  throw new Error('JWT_SECRET chưa được cấu hình trong biến môi trường.');
+}
+const JWT_SECRET = process.env.JWT_SECRET;
 
 const normalizeRoleName = (roleName = '') => {
   return String(roleName)
@@ -31,6 +33,12 @@ const getPasswordResetSigningKey = (passwordHash) => crypto
   .createHmac('sha256', getPasswordResetSecret())
   .update(passwordHash)
   .digest();
+
+const getTokenVersion = (passwordHash = '') => crypto
+  .createHash('sha256')
+  .update(String(passwordHash))
+  .digest('hex')
+  .slice(0, 16);
 
 const getSmtpConfig = () => {
   const host = process.env.SMTP_HOST?.trim();
@@ -172,7 +180,7 @@ const login = async (req, res) => {
 
     // Tạo JWT Token có thời hạn 1 ngày
     const token = jwt.sign(
-      { userId: user.UserID, role: user.Roles.RoleName },
+      { userId: user.UserID, role: user.Roles.RoleName, tokenVersion: getTokenVersion(user.PasswordHash) },
       JWT_SECRET,
       { expiresIn: '1d' }
     );

@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 
@@ -30,7 +31,7 @@ export default function ForgotPasswordPage() {
       console.error('Lỗi gửi yêu cầu khôi phục mật khẩu:', requestError);
       setMessage({
         type: 'error',
-        text: requestError instanceof Error ? requestError.message : 'Không thể kết nối máy chủ.',
+        text: requestError instanceof Error ? requestError.message : 'Không thể kết nối máy chủ',
       });
     } finally {
       setLoading(false);
@@ -38,20 +39,21 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-[#F8FAFC] p-4 relative">
-      <div className="bg-white p-8 rounded-3xl shadow-[0_2px_20px_rgb(0,0,0,0.04)] w-full max-w-md border border-gray-100">
-        <Link href="/login" className="inline-flex items-center text-sm font-medium text-indigo-600 hover:text-indigo-700 mb-6">
-          <span className="mr-1">←</span> Quay lại đăng nhập
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--color-page)] p-4">
+      <div className="w-full max-w-md rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-8 shadow-sm">
+        <Link href="/login" className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-[var(--color-accent)] hover:text-[var(--color-accent-hover)]">
+          <ArrowLeft size={16} strokeWidth={1.5} aria-hidden="true" />
+          Quay lại đăng nhập
         </Link>
 
-        <h1 className="text-2xl font-bold text-gray-900 mb-1">Quên mật khẩu?</h1>
-        <p className="text-sm text-gray-500 mb-8">
+        <h1 className="mb-1 text-2xl font-medium text-[var(--color-ink)]">Quên mật khẩu</h1>
+        <p className="mb-6 text-sm text-[var(--color-muted)]">
           Nhập email tài khoản của bạn. Nếu email đã đăng ký, chúng tôi sẽ gửi liên kết đặt lại mật khẩu có hiệu lực trong 15 phút.
         </p>
 
-        <form onSubmit={submitRequest} className="flex flex-col gap-5">
+        <form onSubmit={submitRequest} className="flex flex-col gap-4">
           <Input
-            label="Email của bạn"
+            label="Email"
             type="email"
             autoComplete="email"
             maxLength={150}
@@ -63,7 +65,9 @@ export default function ForgotPasswordPage() {
           {message && (
             <p
               role={message.type === 'error' ? 'alert' : 'status'}
-              className={`rounded-lg p-3 text-sm ${message.type === 'error' ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-700'}`}
+              className={`rounded-[var(--radius-control)] p-3 text-sm ${
+                message.type === 'error' ? 'bg-red-50 text-red-700' : 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+              }`}
             >
               {message.text}
             </p>
@@ -72,10 +76,6 @@ export default function ForgotPasswordPage() {
             {loading ? 'Đang gửi...' : 'Gửi liên kết đặt lại mật khẩu'}
           </Button>
         </form>
-      </div>
-
-      <div className="absolute bottom-6 right-6 w-10 h-10 bg-gray-900 rounded-full flex items-center justify-center text-white font-bold cursor-pointer hover:bg-gray-800 transition-colors shadow-lg">
-        ?
       </div>
     </div>
   );

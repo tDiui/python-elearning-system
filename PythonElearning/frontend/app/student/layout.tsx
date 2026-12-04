@@ -1,8 +1,9 @@
 "use client";
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation'; // Hook lấy đường dẫn hiện tại
+import { usePathname } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore } from 'react';
+import { BarChart3, Bell, BookOpen, ClipboardCheck, Compass, LayoutDashboard, Map, Search, UserRound, Zap } from 'lucide-react';
 import AccountMenu from '../../components/AccountMenu';
 
 const subscribeToHydration = () => () => {};
@@ -10,8 +11,8 @@ const getClientHydrationSnapshot = () => true;
 const getServerHydrationSnapshot = () => false;
 
 export default function StudentLayout({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname(); // Ví dụ: '/student/courses'
-  
+  const pathname = usePathname();
+
   const [userName, setUserName] = useState('Student');
   const [notificationCount, setNotificationCount] = useState(0);
   const isMounted = useSyncExternalStore(
@@ -58,51 +59,47 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
     return () => window.removeEventListener('student-notifications-updated', updateNotificationCount);
   }, []);
 
-  // Danh sách các menu điều hướng
   const menuItems = [
-    { title: 'Dashboard', path: '/student/dashboard', icon: '⊞' },
-    { title: 'Courses', path: '/student/courses', icon: '📚' },
-    { title: 'Khám phá khóa học', path: '/student/explore', icon: '🔍' },
-    { title: 'My Learning Path', path: '/student/learning-path', icon: '🗺️' },
-    { title: 'Exercises', path: '/student/exercises', icon: '‹›' },
-    { title: 'Results & Analytics', path: '/student/analytics', icon: '📊' },
-    { title: 'Profile', path: '/student/profile', icon: '👤' },
+    { title: 'Dashboard', path: '/student/dashboard', Icon: LayoutDashboard },
+    { title: 'Courses', path: '/student/courses', Icon: BookOpen },
+    { title: 'Khám phá khóa học', path: '/student/explore', Icon: Compass },
+    { title: 'My Learning Path', path: '/student/learning-path', Icon: Map },
+    { title: 'Exercises', path: '/student/exercises', Icon: ClipboardCheck },
+    { title: 'Results & Analytics', path: '/student/analytics', Icon: BarChart3 },
+    { title: 'Profile', path: '/student/profile', Icon: UserRound },
   ];
 
   return (
-    <div className="flex h-screen bg-[#F8FAFC]">
-      
-      {/* SIDEBAR */}
-      <aside className="w-64 bg-white border-r border-gray-100 flex flex-col justify-between shrink-0 z-10">
+    <div className="flex h-screen bg-[var(--color-page)]">
+      <aside className="z-10 flex w-64 shrink-0 flex-col justify-between border-r border-[var(--color-line)] bg-[var(--color-surface)]">
         <div>
-          {/* Logo */}
-          <div className="h-16 flex items-center px-6 border-b border-gray-50">
-            <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center mr-3">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M12 2L2 7L12 12L22 7L12 2Z" fill="white"/>
-                <path d="M2 12L12 17L22 12" stroke="white" strokeWidth="2"/>
+          <div className="flex h-16 items-center border-b border-[var(--color-line)] px-6">
+            <div className="mr-3 flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] bg-[var(--color-student)]">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M12 2L2 7L12 12L22 7L12 2Z" fill="white" />
+                <path d="M2 12L12 17L22 12" stroke="white" strokeWidth="2" />
               </svg>
             </div>
-            <span className="font-bold text-gray-900 text-lg">PyLearn AI</span>
+            <span className="text-base font-medium text-[var(--color-ink)]">PyLearn AI</span>
           </div>
 
-          {/* Navigation - Đã được làm động hóa */}
-          <nav className="px-3 mt-4 flex flex-col gap-1">
+          <nav className="mt-4 flex flex-col gap-1 px-3">
             {menuItems.map((item) => {
-              // Kiểm tra xem đường dẫn hiện tại có khớp với menu không
               const isActive = isMounted && pathname === item.path;
-              
+
               return (
-                <Link 
+                <Link
                   key={item.path}
-                  href={item.path} 
-                  className={`flex items-center gap-3 px-3 py-2.5 rounded-lg font-medium text-sm transition-colors ${
-                    isActive 
-                      ? 'bg-blue-50 text-blue-600' 
-                      : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900'
+                  href={item.path}
+                  className={`flex items-center gap-3 rounded-[var(--radius-control)] px-3 py-2 text-sm font-medium transition-colors ${
+                    isActive
+                      ? 'bg-[var(--color-student-soft)] text-[var(--color-student)]'
+                      : 'text-[var(--color-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-ink)]'
                   }`}
                 >
-                  <span className={isActive ? 'text-blue-600' : 'text-gray-400'}>{item.icon}</span> 
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center">
+                    <item.Icon size={18} strokeWidth={1.5} aria-hidden="true" />
+                  </span>
                   {item.title}
                 </Link>
               );
@@ -110,69 +107,64 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
           </nav>
         </div>
 
-        {/* Bottom Actions */}
-        <div className="p-4 border-t border-gray-100">
-          <div className="flex flex-col gap-2 mb-4">
-             <Link href="/student/notifications" className="flex items-center justify-between text-gray-500 text-sm font-medium hover:text-gray-900 px-2 py-1.5 rounded-lg hover:bg-gray-50">
-                <div className="flex items-center gap-3"><span className="text-gray-400">🔔</span> Notifications</div>
-                {notificationCount > 0 && (
-                  <span className="w-5 h-5 bg-blue-600 text-white text-[10px] rounded-full flex items-center justify-center">
-                    {notificationCount}
-                  </span>
-                )}
-             </Link>
-             <Link href="/student/quiz" className={`flex items-center gap-3 text-sm font-medium px-2 py-1.5 rounded-lg mt-1 ${isMounted && pathname.startsWith('/student/quiz') ? 'bg-blue-50 text-blue-600' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-50'}`}>
-                <span className={isMounted && pathname.startsWith('/student/quiz') ? 'text-blue-600' : 'text-gray-400'}>⚡</span> Take a Quiz
-             </Link>
+        <div className="border-t border-[var(--color-line)] p-4">
+          <div className="mb-4 flex flex-col gap-1">
+            <Link
+              href="/student/notifications"
+              className="flex items-center justify-between rounded-[var(--radius-control)] px-3 py-2 text-sm font-medium text-[var(--color-secondary)] transition-colors hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-ink)]"
+            >
+              <span className="flex items-center gap-3">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center"><Bell size={18} strokeWidth={1.5} aria-hidden="true" /></span>
+                Thông báo
+              </span>
+              {notificationCount > 0 && (
+                <span className="min-w-5 rounded-[var(--radius-control)] bg-[var(--color-student-soft)] px-1.5 py-0.5 text-center text-xs font-medium text-[var(--color-student)]">
+                  {notificationCount}
+                </span>
+              )}
+            </Link>
+            <Link
+              href="/student/quiz"
+              className={`flex items-center gap-3 rounded-[var(--radius-control)] px-3 py-2 text-sm font-medium transition-colors ${
+                isMounted && pathname.startsWith('/student/quiz')
+                  ? 'bg-[var(--color-student-soft)] text-[var(--color-student)]'
+                  : 'text-[var(--color-secondary)] hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-ink)]'
+              }`}
+            >
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center"><Zap size={18} strokeWidth={1.5} aria-hidden="true" /></span>
+              Luyện quiz
+            </Link>
           </div>
-          <div className="flex items-center gap-3 pt-4 border-t border-gray-100 px-2">
-            <AccountMenu
-              fullName={userName}
-              roleLabel="Sinh viên"
-              onProfileUpdated={(account) => setUserName(account.fullName)}
-              menuPlacement="top-start"
-            />
-            <div className="overflow-hidden">
-              <p className="text-sm font-bold text-gray-900 truncate">{userName}</p>
-              <p className="text-[11px] text-gray-500">Student</p>
-            </div>
+          <div className="border-t border-[var(--color-line)] px-3 pt-4">
+            <p className="truncate text-sm font-medium text-[var(--color-ink)]">{userName}</p>
+            <p className="text-[11px] text-[var(--color-muted)]">Sinh viên</p>
           </div>
         </div>
       </aside>
 
-      {/* MAIN CONTENT AREA */}
-      <main className="flex-1 flex flex-col overflow-hidden">
-        
-        {/* TOPBAR */}
-        <header className="h-16 bg-white border-b border-gray-100 flex items-center justify-between px-8 shrink-0 z-10">
-          <div className="relative w-96">
-            <span className="absolute left-3 top-1.5 text-gray-400">🔍</span>
-            <input 
-              type="text" 
-              placeholder="Search lessons, topics..." 
-              className="w-full bg-gray-50 rounded-full py-1.5 pl-10 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-blue-100"
+      <main className="flex flex-1 flex-col overflow-hidden">
+        <header className="flex h-16 shrink-0 items-center justify-between border-b border-[var(--color-line)] bg-[var(--color-surface)] px-8">
+          <div className="relative w-80">
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-muted)]">
+              <Search size={18} strokeWidth={1.5} aria-hidden="true" />
+            </span>
+            <input
+              type="search"
+              placeholder="Tìm kiếm"
+              aria-label="Tìm kiếm"
+              className="w-full rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] py-2 pl-10 pr-4 text-sm text-[var(--color-ink)] placeholder:text-[var(--color-muted)] focus:border-[var(--color-accent-line)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent-line)] transition-colors"
             />
           </div>
-          <div className="flex items-center gap-4">
-            <button className="text-gray-400 hover:text-gray-600 relative">
-              🔔
-              {notificationCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 border-2 border-white rounded-full"></span>
-              )}
-            </button>
-            <AccountMenu
-              fullName={userName}
-              roleLabel="Sinh viên"
-              onProfileUpdated={(account) => setUserName(account.fullName)}
-            />
-          </div>
+          <AccountMenu
+            fullName={userName}
+            roleLabel="Sinh viên"
+            onProfileUpdated={(account) => setUserName(account.fullName)}
+          />
         </header>
 
-        {/* DYNAMIC CONTENT */}
-        <div className="flex-1 overflow-y-auto p-8 bg-[#F8FAFC]">
+        <div className="flex-1 overflow-y-auto bg-[var(--color-page)] p-8">
           {children}
         </div>
-
       </main>
     </div>
   );

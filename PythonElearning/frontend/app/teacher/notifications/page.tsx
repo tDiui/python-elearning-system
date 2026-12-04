@@ -142,17 +142,18 @@ export default function TeacherNotificationsPage() {
 
   return (
     <div className="mx-auto max-w-4xl pb-12">
-      <header className="mb-8">
-        <p className="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-blue-600">Trao đổi với lớp học</p>
-        <h1 className="flex items-center gap-3 text-3xl font-extrabold tracking-tight text-gray-900"><Bell className="h-7 w-7 text-blue-600" /> Gửi thông báo</h1>
-        <p className="mt-2 text-sm text-gray-500">Thông báo được gửi trong hệ thống đến học viên có trạng thái đăng ký Active.</p>
+      <header className="mb-6">
+        <h1 className="flex items-center gap-3 text-2xl font-medium text-[var(--color-ink)]">
+          <Bell size={20} strokeWidth={1.5} className="text-[var(--color-accent)]" aria-hidden="true" /> Gửi thông báo
+        </h1>
+        <p className="mt-1 text-sm text-[var(--color-muted)]">Thông báo được gửi trong hệ thống đến học viên có trạng thái đăng ký Active.</p>
       </header>
 
-      {error && <div role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
-      {notice && <div role="status" className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">{notice}</div>}
+      {error && <div role="alert" className="mb-5 rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] p-4 text-sm text-[var(--color-ink)]">{error}</div>}
+      {notice && <div role="status" className="mb-5 rounded-[var(--radius-control)] border border-[var(--color-accent-line)] bg-[var(--color-accent-soft)] p-4 text-sm text-[var(--color-ink)]">{notice}</div>}
 
-      <form onSubmit={sendNotification} className="space-y-6 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-8">
-        <label className="block text-sm font-bold text-gray-700">
+      <form onSubmit={sendNotification} className="space-y-6 rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-5 sm:p-8">
+        <label className="block text-sm font-medium text-[var(--color-secondary)]">
           Khóa học
           <select
             required
@@ -163,31 +164,31 @@ export default function TeacherNotificationsPage() {
               setCourseId(event.target.value);
             }}
             disabled={loadingCourses}
-            className="mt-2 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+            className="mt-2 w-full rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2.5 text-sm font-normal text-[var(--color-ink)] outline-none transition-colors focus:border-[var(--color-accent-line)] focus:ring-2 focus:ring-[var(--color-accent-line)]"
           >
             <option value="">{loadingCourses ? 'Đang tải khóa học...' : 'Chọn khóa học'}</option>
             {courses.map((course) => <option key={course.id} value={course.id}>{course.title} ({course.activeStudentCount} học viên Active)</option>)}
           </select>
         </label>
 
-        <fieldset disabled={!courseId || loadingRecipients} className="rounded-xl border border-gray-200 p-4">
-          <legend className="px-2 text-sm font-bold text-gray-700">Người nhận</legend>
-          <label className="flex cursor-pointer items-center gap-3 text-sm text-gray-700">
-            <input type="radio" name="recipientMode" checked={sendToAll} onChange={() => setSendToAll(true)} className="accent-blue-600" />
+        <fieldset disabled={!courseId || loadingRecipients} className="rounded-[var(--radius-control)] border border-[var(--color-line)] p-4">
+          <legend className="px-2 text-sm font-medium text-[var(--color-secondary)]">Người nhận</legend>
+          <label className="flex cursor-pointer items-center gap-3 text-sm text-[var(--color-ink)]">
+            <input type="radio" name="recipientMode" checked={sendToAll} onChange={() => setSendToAll(true)} className="accent-[var(--color-accent)]" />
             Tất cả học viên Active {selectedCourse ? `(${selectedCourse.activeStudentCount})` : ''}
           </label>
-          <label className="mt-3 flex cursor-pointer items-center gap-3 text-sm text-gray-700">
-            <input type="radio" name="recipientMode" checked={!sendToAll} onChange={() => setSendToAll(false)} className="accent-blue-600" />
+          <label className="mt-3 flex cursor-pointer items-center gap-3 text-sm text-[var(--color-ink)]">
+            <input type="radio" name="recipientMode" checked={!sendToAll} onChange={() => setSendToAll(false)} className="accent-[var(--color-accent)]" />
             Chọn nhiều học viên cụ thể
           </label>
           {loadingRecipients ? (
-            <p className="mt-4 text-xs text-gray-500">Đang tải danh sách học viên...</p>
+            <p className="mt-4 text-xs text-[var(--color-muted)]">Đang tải danh sách học viên...</p>
           ) : recipients.length === 0 ? (
-            <p className="mt-4 text-xs text-gray-500">{courseId ? 'Khóa học hiện chưa có học viên Active.' : 'Chọn khóa học để tải danh sách học viên.'}</p>
+            <p className="mt-4 text-xs text-[var(--color-muted)]">{courseId ? 'Khóa học hiện chưa có học viên Active.' : 'Chọn khóa học để tải danh sách học viên.'}</p>
           ) : (
-            <div className="mt-4 max-h-64 space-y-2 overflow-y-auto border-t border-gray-100 pt-3">
+            <div className="mt-4 max-h-64 space-y-1 overflow-y-auto border-t border-[var(--color-line)] pt-3">
               {recipients.map((recipient) => (
-                <label key={recipient.id} className={`flex cursor-pointer items-start gap-3 rounded-lg p-2 text-sm ${sendToAll ? 'opacity-60' : 'hover:bg-gray-50'}`}>
+                <label key={recipient.id} className={`flex cursor-pointer items-start gap-3 rounded-md p-2 text-sm transition-colors ${sendToAll ? 'opacity-60' : 'hover:bg-[var(--color-surface-hover)]'}`}>
                   <input
                     type="checkbox"
                     checked={selectedIds.includes(recipient.id)}
@@ -195,60 +196,60 @@ export default function TeacherNotificationsPage() {
                     onChange={(event) => setSelectedIds((current) => event.target.checked
                       ? [...current, recipient.id]
                       : current.filter((id) => id !== recipient.id))}
-                    className="mt-0.5 accent-blue-600"
+                    className="mt-0.5 accent-[var(--color-accent)]"
                   />
                   <span className="min-w-0">
-                    <span className="block font-semibold text-gray-800">{recipient.name}{recipient.studentId ? ` · ${recipient.studentId}` : ''}</span>
-                    <span className="block truncate text-xs text-gray-500">{recipient.email}</span>
+                    <span className="block font-medium text-[var(--color-ink)]">{recipient.name}{recipient.studentId ? ` · ${recipient.studentId}` : ''}</span>
+                    <span className="block truncate text-xs text-[var(--color-muted)]">{recipient.email}</span>
                   </span>
                 </label>
               ))}
             </div>
           )}
-          {!sendToAll && selectedIds.length > 0 && <p className="mt-3 text-xs font-semibold text-blue-700">{selectedIds.length} học viên được chọn</p>}
+          {!sendToAll && selectedIds.length > 0 && <p className="mt-3 text-xs font-medium text-[var(--color-accent)]">{selectedIds.length} học viên được chọn</p>}
         </fieldset>
 
-        <label className="block text-sm font-bold text-gray-700">
+        <label className="block text-sm font-medium text-[var(--color-secondary)]">
           Tiêu đề
           <input
             required
             maxLength={200}
             value={title}
             onChange={(event) => setTitle(event.target.value)}
-            className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+            className="mt-2 w-full rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2.5 text-sm font-normal text-[var(--color-ink)] outline-none transition-colors focus:border-[var(--color-accent-line)] focus:ring-2 focus:ring-[var(--color-accent-line)]"
           />
         </label>
 
-        <label className="block text-sm font-bold text-gray-700">
+        <label className="block text-sm font-medium text-[var(--color-secondary)]">
           Loại thông báo
           <select
             value={notificationType}
             onChange={(event) => setNotificationType(event.target.value as (typeof notificationTypes)[number]['value'])}
-            className="mt-2 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+            className="mt-2 w-full rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2.5 text-sm font-normal text-[var(--color-ink)] outline-none transition-colors focus:border-[var(--color-accent-line)] focus:ring-2 focus:ring-[var(--color-accent-line)]"
           >
             {notificationTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
           </select>
           {selectedType.actionLabel && (
-            <span className="mt-1 block text-xs font-normal text-gray-500">
-              Tự thêm nút “{selectedType.actionLabel}” vào thông báo của sinh viên.
+            <span className="mt-1 block text-xs text-[var(--color-muted)]">
+              Tự thêm nút “{selectedType.actionLabel}” vào thông báo của học viên.
             </span>
           )}
         </label>
 
-        <label className="block text-sm font-bold text-gray-700">
+        <label className="block text-sm font-medium text-[var(--color-secondary)]">
           Nội dung
           <textarea
             required
             rows={6}
             value={message}
             onChange={(event) => setMessage(event.target.value)}
-            className="mt-2 w-full resize-y rounded-lg border border-gray-300 px-3 py-2.5 text-sm font-normal outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+            className="mt-2 w-full resize-y rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2.5 text-sm font-normal text-[var(--color-ink)] outline-none transition-colors focus:border-[var(--color-accent-line)] focus:ring-2 focus:ring-[var(--color-accent-line)]"
           />
         </label>
 
         <div className="flex justify-end">
-          <button type="submit" disabled={sending || loadingCourses || loadingRecipients} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60">
-            {selectedIds.length > 0 && !sendToAll ? <CheckSquare className="h-4 w-4" /> : <Send className="h-4 w-4" />}
+          <button type="submit" disabled={sending || loadingCourses || loadingRecipients} className="inline-flex items-center gap-2 rounded-[var(--radius-control)] bg-[var(--color-accent)] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:opacity-60">
+            {selectedIds.length > 0 && !sendToAll ? <CheckSquare size={16} strokeWidth={1.5} aria-hidden="true" /> : <Send size={16} strokeWidth={1.5} aria-hidden="true" />}
             {sending ? 'Đang gửi...' : 'Gửi thông báo'}
           </button>
         </div>

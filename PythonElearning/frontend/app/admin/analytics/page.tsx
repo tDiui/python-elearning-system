@@ -58,6 +58,11 @@ const periodLabels: Record<Period, string> = {
   year: '12 tháng gần đây'
 };
 
+const cardClass = 'rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-6';
+const controlClass = 'rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2.5 text-sm text-[var(--color-ink)] focus-visible:border-[var(--color-accent-line)]';
+const primaryButton = 'inline-flex items-center justify-center gap-2 rounded-[var(--radius-control)] bg-[var(--color-accent)] px-3.5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:opacity-60';
+const secondaryButton = 'inline-flex items-center justify-center gap-2 rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-3.5 py-2.5 text-sm font-medium text-[var(--color-ink)] transition-colors hover:bg-[var(--color-surface-hover)] disabled:cursor-not-allowed disabled:opacity-60';
+
 async function adminRequest<T>(path: string, init?: RequestInit): Promise<ApiResponse<T>> {
   const token = localStorage.getItem('token');
   if (!token) throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
@@ -81,34 +86,30 @@ function MetricCard({
   value,
   detail,
   icon: Icon,
-  tone,
-  onClick
+  onClick,
+  tone = 'text-[var(--color-admin)]'
 }: {
   label: string;
   value: string | number;
   detail: string;
   icon: typeof Users;
-  tone: string;
   onClick?: () => void;
+  tone?: string;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={!onClick}
-      className="w-full rounded-xl border border-gray-100 bg-white p-5 text-left shadow-sm transition hover:border-blue-200 hover:shadow disabled:cursor-default disabled:hover:border-gray-100 disabled:hover:shadow-sm"
+      className={`${cardClass} flex w-full flex-col gap-2 text-left transition-colors hover:border-[var(--color-accent-line)] disabled:cursor-default disabled:hover:border-[var(--color-line)]`}
     >
       <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-sm font-medium text-gray-500">{label}</p>
-          <p className="mt-3 text-2xl font-bold text-gray-900">{value}</p>
-          <p className="mt-1 text-xs text-gray-500">{detail}</p>
-        </div>
-        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${tone}`}>
-          <Icon size={19} />
-        </span>
+        <p className="text-xs text-[var(--color-secondary)]">{label}</p>
+        <Icon size={18} strokeWidth={1.5} className={`shrink-0 ${tone}`} />
       </div>
-      {onClick && <p className="mt-3 text-xs font-semibold text-blue-600">Xem chi tiết →</p>}
+      <p className="text-2xl font-medium text-[var(--color-ink)]">{value}</p>
+      <p className="text-xs text-[var(--color-muted)]">{detail}</p>
+      {onClick && <span className="mt-auto text-xs text-[var(--color-accent)]">Xem chi tiết</span>}
     </button>
   );
 }
@@ -117,43 +118,50 @@ function TrendChart({
   title,
   points,
   metric,
-  color,
-  period
+  period,
+  lead = false,
+  toneClass = 'bg-[var(--color-admin)]'
 }: {
   title: string;
   points: TrendPoint[];
   metric: keyof Pick<TrendPoint, 'enrollments' | 'learningActivities' | 'quizAttempts' | 'aiRoadmaps'>;
-  color: string;
   period: Period;
+  lead?: boolean;
+  toneClass?: string;
 }) {
   const values = points.map((point) => point[metric]);
   const maximum = Math.max(...values, 1);
   const total = values.reduce((sum, value) => sum + value, 0);
   const step = period === 'month' ? 5 : 1;
+  const barColor = toneClass;
 
   return (
-    <section className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
-      <div className="mb-5 flex items-start justify-between gap-3">
+    <section className={`${cardClass}${lead ? ' xl:col-span-3' : ''}`}>
+      <div className="mb-6 flex items-start justify-between gap-3">
         <div>
-          <h2 className="text-sm font-bold text-gray-900">{title}</h2>
-          <p className="mt-1 text-xs text-gray-500">Tổng trong kỳ: {total.toLocaleString('vi-VN')}</p>
+          <h2 className="text-sm font-medium text-[var(--color-ink)]">{title}</h2>
+          <p className="mt-1 font-mono text-xs text-[var(--color-muted)]">Tổng trong kỳ: {total.toLocaleString('vi-VN')}</p>
         </div>
-        <span className={`mt-1 h-2.5 w-2.5 rounded-full ${color}`} aria-hidden="true" />
       </div>
       {total === 0 ? (
-        <div className="flex h-36 items-center justify-center rounded-lg bg-gray-50 text-sm text-gray-500">
+        <div className="flex h-36 items-center justify-center rounded-[var(--radius-control)] bg-[var(--color-surface-hover)] text-sm text-[var(--color-secondary)]">
           Chưa có dữ liệu trong khoảng thời gian này.
         </div>
       ) : (
-        <div role="img" aria-label={`${title} theo ${period === 'year' ? 'tháng' : 'ngày'}`} className="flex h-36 items-end gap-1 border-b border-gray-200 px-1">
+        <div role="img" aria-label={`${title} theo ${period === 'year' ? 'tháng' : 'ngày'}`} className="relative flex h-36 items-end gap-1 border-b border-[var(--color-line)] px-1">
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex flex-col">
+            <div className="h-1/3 border-b border-[var(--color-line)]" />
+            <div className="h-1/3 border-b border-[var(--color-line)]" />
+            <div className="h-1/3" />
+          </div>
           {points.map((point) => {
             const value = point[metric];
             const height = value === 0 ? 2 : Math.max(8, (value / maximum) * 100);
             return (
-              <div key={point.key} className="flex h-full min-w-0 flex-1 flex-col justify-end">
+              <div key={point.key} className="relative z-10 flex h-full min-w-0 flex-1 flex-col justify-end">
                 <div
                   title={`${point.label}: ${value.toLocaleString('vi-VN')}`}
-                  className={`w-full rounded-t-sm ${color}`}
+                  className={`w-full rounded-t-[var(--radius-control)] ${barColor} ${lead ? '' : 'opacity-70'}`}
                   style={{ height: `${height}%`, minHeight: value === 0 ? 2 : undefined }}
                 />
               </div>
@@ -161,7 +169,7 @@ function TrendChart({
           })}
         </div>
       )}
-      <div className="mt-2 flex justify-between text-[10px] text-gray-400" aria-hidden="true">
+      <div className="mt-2 flex justify-between font-mono text-[10px] text-[var(--color-muted)]" aria-hidden="true">
         {points.filter((_, index) => index % step === 0 || index === points.length - 1).map((point) => (
           <span key={point.key}>{point.label}</span>
         ))}
@@ -272,7 +280,7 @@ export default function AdminAnalyticsPage() {
       value: summary?.users.total.toLocaleString('vi-VN') ?? '—',
       detail: `${summary?.users.students ?? 0} học viên · ${summary?.users.instructors ?? 0} giảng viên · ${summary?.users.administrators ?? 0} quản trị viên`,
       icon: Users,
-      tone: 'bg-blue-50 text-blue-600',
+      tone: 'text-[var(--color-admin)]',
       onClick: () => openDetails('users')
     },
     {
@@ -280,7 +288,7 @@ export default function AdminAnalyticsPage() {
       value: summary?.courses.published.toLocaleString('vi-VN') ?? '—',
       detail: `Trong tổng số ${summary?.courses.total.toLocaleString('vi-VN') ?? 0} khóa học`,
       icon: BookOpen,
-      tone: 'bg-violet-50 text-violet-600',
+      tone: 'text-[var(--color-success)]',
       onClick: () => openDetails('courses')
     },
     {
@@ -288,7 +296,7 @@ export default function AdminAnalyticsPage() {
       value: summary?.enrollments.toLocaleString('vi-VN') ?? '—',
       detail: periodLabels[period],
       icon: GraduationCap,
-      tone: 'bg-cyan-50 text-cyan-600',
+      tone: 'text-[var(--color-cyan)]',
       onClick: () => openDetails('enrollments')
     },
     {
@@ -296,7 +304,7 @@ export default function AdminAnalyticsPage() {
       value: `${summary?.completionRate ?? 0}%`,
       detail: `${summary?.completedEnrollments.toLocaleString('vi-VN') ?? 0} / ${summary?.activeEnrollments.toLocaleString('vi-VN') ?? 0} lượt đăng ký đang học hoàn thành`,
       icon: CheckCircle2,
-      tone: 'bg-emerald-50 text-emerald-600',
+      tone: 'text-[var(--color-success)]',
       onClick: () => openDetails('enrollments')
     }
   ];
@@ -305,10 +313,10 @@ export default function AdminAnalyticsPage() {
     <div className="mx-auto flex max-w-[1400px] flex-col gap-6 pb-10">
       <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-blue-600">Admin&nbsp; › &nbsp;Analytics</p>
-          <h1 className="text-2xl font-bold text-gray-900">Phân tích hệ thống</h1>
-          <p className="mt-1 text-sm text-gray-500">Theo dõi người dùng, khóa học và hoạt động học tập từ dữ liệu hệ thống.</p>
-          {updatedAt && <p className="mt-2 text-xs text-gray-400">Cập nhật lúc {new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' }).format(updatedAt)}</p>}
+          <p className="mb-2 text-xs text-[var(--color-muted)]">Quản trị <span className="text-[var(--color-accent)]">› Phân tích</span></p>
+          <h1 className="text-2xl font-medium text-[var(--color-ink)]">Phân tích hệ thống</h1>
+          <p className="mt-1 text-sm text-[var(--color-secondary)]">Theo dõi người dùng, khóa học và hoạt động học tập từ dữ liệu hệ thống.</p>
+          {updatedAt && <p className="mt-2 font-mono text-xs text-[var(--color-muted)]">Cập nhật lúc {new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' }).format(updatedAt)}</p>}
         </div>
         <div className="flex flex-wrap gap-2 print:hidden">
           <button
@@ -319,25 +327,25 @@ export default function AdminAnalyticsPage() {
               setRefreshKey((key) => key + 1);
             }}
             disabled={loading}
-            className="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
+            className={secondaryButton}
           >
-            <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
+            <RefreshCw size={16} strokeWidth={1.5} className={loading ? 'animate-spin' : ''} />
             Làm mới
           </button>
           <button
             type="button"
             onClick={() => window.print()}
             disabled={!data}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-3.5 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className={primaryButton}
           >
-            <Download size={16} />
+            <Download size={16} strokeWidth={1.5} />
             Xuất PDF
           </button>
         </div>
       </header>
 
-      <section aria-label="Bộ lọc Analytics" className="flex flex-col gap-3 rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:flex-row sm:items-end print:hidden">
-        <label className="flex flex-1 flex-col gap-1.5 text-xs font-semibold text-gray-600">
+      <section aria-label="Bộ lọc Analytics" className="flex flex-col gap-3 rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-4 sm:flex-row sm:items-end print:hidden">
+        <label className="flex flex-1 flex-col gap-1.5 text-xs text-[var(--color-secondary)]">
           Khoảng thời gian
           <select
             value={period}
@@ -346,14 +354,14 @@ export default function AdminAnalyticsPage() {
               setError('');
               setPeriod(event.target.value as Period);
             }}
-            className="rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm font-normal text-gray-700 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
+            className={controlClass}
           >
             <option value="week">7 ngày gần đây</option>
             <option value="month">30 ngày gần đây</option>
             <option value="year">12 tháng gần đây</option>
           </select>
         </label>
-        <label className="flex flex-1 flex-col gap-1.5 text-xs font-semibold text-gray-600">
+        <label className="flex flex-1 flex-col gap-1.5 text-xs text-[var(--color-secondary)]">
           Khóa học
           <select
             value={courseId}
@@ -362,13 +370,13 @@ export default function AdminAnalyticsPage() {
               setError('');
               setCourseId(event.target.value);
             }}
-            className="rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm font-normal text-gray-700 outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
+            className={controlClass}
           >
             <option value="all">Tất cả khóa học</option>
             {data?.courses.map((course) => <option key={course.id} value={course.id}>{course.title}</option>)}
           </select>
         </label>
-        <p className="text-xs text-gray-400 sm:pb-2.5">
+        <p className="font-mono text-xs text-[var(--color-muted)] sm:pb-2.5">
           {data?.range.start && data.range.end
             ? `${new Intl.DateTimeFormat('vi-VN').format(new Date(data.range.start))} – ${new Intl.DateTimeFormat('vi-VN').format(new Date(data.range.end))}`
             : 'Đang chuẩn bị khoảng thời gian...'}
@@ -376,30 +384,30 @@ export default function AdminAnalyticsPage() {
       </section>
 
       {error && (
-        <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+        <div role="alert" className="rounded-[var(--radius-control)] border border-[var(--color-danger-line)] bg-[var(--color-danger-soft)] px-4 py-3 text-sm text-[var(--color-danger)]">
           {error}
         </div>
       )}
 
       {loading && !data ? (
-        <div className="flex min-h-64 items-center justify-center text-sm font-medium text-gray-500">
-          <span className="flex items-center gap-2"><RefreshCw size={16} className="animate-spin" /> Đang tải số liệu Analytics...</span>
+        <div className="flex min-h-64 items-center justify-center text-sm text-[var(--color-secondary)]">
+          <span className="flex items-center gap-2"><RefreshCw size={16} strokeWidth={1.5} className="animate-spin" /> Đang tải số liệu Analytics...</span>
         </div>
       ) : data ? (
         <>
-          {loading && <p role="status" className="text-xs text-blue-600">Đang cập nhật dữ liệu…</p>}
+          {loading && <p role="status" className="text-xs text-[var(--color-admin)]">Đang cập nhật dữ liệu…</p>}
 
           <section aria-label="Chỉ số tổng quan" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {cards.map((card) => <MetricCard key={card.label} {...card} />)}
           </section>
 
-          <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <section aria-label="Chỉ số hoạt động" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <MetricCard
               label="Hoạt động học tập"
               value={summary?.learningActivities.toLocaleString('vi-VN') ?? 0}
               detail={periodLabels[period]}
               icon={Activity}
-              tone="bg-amber-50 text-amber-600"
+              tone="text-[var(--color-cyan)]"
               onClick={() => openDetails('activities')}
             />
             <MetricCard
@@ -407,7 +415,7 @@ export default function AdminAnalyticsPage() {
               value={summary?.quizzes.toLocaleString('vi-VN') ?? 0}
               detail="Tổng số quiz hiện có"
               icon={BookOpen}
-              tone="bg-indigo-50 text-indigo-600"
+              tone="text-[var(--color-violet)]"
               onClick={() => openDetails('quizzes')}
             />
             <MetricCard
@@ -415,7 +423,7 @@ export default function AdminAnalyticsPage() {
               value={summary?.quizAttempts.toLocaleString('vi-VN') ?? 0}
               detail={periodLabels[period]}
               icon={CheckCircle2}
-              tone="bg-rose-50 text-rose-600"
+              tone="text-[var(--color-success)]"
               onClick={() => openDetails('quizAttempts')}
             />
             <MetricCard
@@ -423,39 +431,39 @@ export default function AdminAnalyticsPage() {
               value={summary?.aiRoadmaps.toLocaleString('vi-VN') ?? 0}
               detail={periodLabels[period]}
               icon={Bot}
-              tone="bg-fuchsia-50 text-fuchsia-600"
+              tone="text-[var(--color-warning)]"
               onClick={() => openDetails('aiRoadmaps')}
             />
           </section>
 
-          <section aria-label="Xu hướng hoạt động theo thời gian" className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-            <TrendChart title="Lượt đăng ký khóa học" points={data.trend} metric="enrollments" color="bg-blue-500" period={period} />
-            <TrendChart title="Hoạt động học tập" points={data.trend} metric="learningActivities" color="bg-amber-500" period={period} />
-            <TrendChart title="Lượt làm bài kiểm tra" points={data.trend} metric="quizAttempts" color="bg-rose-500" period={period} />
-            <TrendChart title="Lượt sử dụng AI Lộ trình" points={data.trend} metric="aiRoadmaps" color="bg-fuchsia-500" period={period} />
+          <section aria-label="Xu hướng hoạt động theo thời gian" className="grid grid-cols-1 gap-4 xl:grid-cols-6">
+            <TrendChart title="Lượt đăng ký khóa học" points={data.trend} metric="enrollments" period={period} lead toneClass="bg-[var(--color-admin)]" />
+            <TrendChart title="Hoạt động học tập" points={data.trend} metric="learningActivities" period={period} toneClass="bg-[var(--color-cyan)]" />
+            <TrendChart title="Lượt làm bài kiểm tra" points={data.trend} metric="quizAttempts" period={period} toneClass="bg-[var(--color-violet)]" />
+            <TrendChart title="Lượt sử dụng AI Lộ trình" points={data.trend} metric="aiRoadmaps" period={period} toneClass="bg-[var(--color-warning)]" />
           </section>
 
-          <details className="rounded-xl border border-gray-100 bg-white shadow-sm">
-            <summary className="cursor-pointer px-5 py-4 text-sm font-bold text-gray-800">Xem bảng số liệu chi tiết</summary>
-            <div className="overflow-x-auto border-t border-gray-100">
+          <details className={cardClass}>
+            <summary className="cursor-pointer text-sm font-medium text-[var(--color-ink)]">Xem bảng số liệu chi tiết</summary>
+            <div className="mt-4 overflow-x-auto border-t border-[var(--color-line)]">
               <table className="w-full min-w-[680px] text-left text-sm">
-                <thead className="bg-gray-50 text-[11px] uppercase tracking-wide text-gray-500">
+                <thead className="bg-[var(--color-surface-hover)] text-xs font-medium text-[var(--color-muted)]">
                   <tr>
-                    <th className="px-5 py-3 font-semibold">Thời điểm</th>
-                    <th className="px-4 py-3 font-semibold">Đăng ký</th>
-                    <th className="px-4 py-3 font-semibold">Hoạt động học</th>
-                    <th className="px-4 py-3 font-semibold">Lượt làm quiz</th>
-                    <th className="px-4 py-3 font-semibold">Lượt dùng AI</th>
+                    <th className="px-6 py-3 font-medium">Thời điểm</th>
+                    <th className="px-4 py-3 font-medium">Đăng ký</th>
+                    <th className="px-4 py-3 font-medium">Hoạt động học</th>
+                    <th className="px-4 py-3 font-medium">Lượt làm quiz</th>
+                    <th className="px-4 py-3 font-medium">Lượt dùng AI</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-gray-100">
+                <tbody className="divide-y divide-[var(--color-line)]">
                   {data.trend.map((point) => (
                     <tr key={point.key}>
-                      <td className="px-5 py-3 font-medium text-gray-700">{point.label}</td>
-                      <td className="px-4 py-3 text-gray-600">{point.enrollments.toLocaleString('vi-VN')}</td>
-                      <td className="px-4 py-3 text-gray-600">{point.learningActivities.toLocaleString('vi-VN')}</td>
-                      <td className="px-4 py-3 text-gray-600">{point.quizAttempts.toLocaleString('vi-VN')}</td>
-                      <td className="px-4 py-3 text-gray-600">{point.aiRoadmaps.toLocaleString('vi-VN')}</td>
+                      <td className="px-6 py-3 font-medium text-[var(--color-secondary)]">{point.label}</td>
+                      <td className="px-4 py-3 text-[var(--color-secondary)]">{point.enrollments.toLocaleString('vi-VN')}</td>
+                      <td className="px-4 py-3 text-[var(--color-secondary)]">{point.learningActivities.toLocaleString('vi-VN')}</td>
+                      <td className="px-4 py-3 text-[var(--color-secondary)]">{point.quizAttempts.toLocaleString('vi-VN')}</td>
+                      <td className="px-4 py-3 text-[var(--color-secondary)]">{point.aiRoadmaps.toLocaleString('vi-VN')}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -467,10 +475,10 @@ export default function AdminAnalyticsPage() {
             <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onMouseDown={(event) => {
               if (event.target === event.currentTarget) setDetailMetric(null);
             }}>
-              <section role="dialog" aria-modal="true" aria-labelledby="analytics-detail-title" className="max-h-[85vh] w-full max-w-6xl overflow-hidden rounded-2xl bg-white shadow-xl">
-                <header className="flex items-start justify-between gap-4 border-b border-gray-100 p-5">
+              <section role="dialog" aria-modal="true" aria-labelledby="analytics-detail-title" className="max-h-[85vh] w-full max-w-6xl overflow-hidden rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)]">
+                <header className="flex items-start justify-between gap-4 border-b border-[var(--color-line)] p-6">
                   <div>
-                    <h2 id="analytics-detail-title" className="text-lg font-bold text-gray-900">
+                    <h2 id="analytics-detail-title" className="text-lg font-medium text-[var(--color-ink)]">
                       {detailMetric === 'users' ? 'Người dùng' :
                         detailMetric === 'courses' ? 'Khóa học' :
                           detailMetric === 'enrollments' ? 'Lượt đăng ký' :
@@ -478,24 +486,24 @@ export default function AdminAnalyticsPage() {
                               detailMetric === 'quizzes' ? 'Bài kiểm tra' :
                                 detailMetric === 'quizAttempts' ? 'Lượt làm bài kiểm tra' : 'Lộ trình AI'}
                     </h2>
-                    <p className="mt-1 text-xs text-gray-500">
+                    <p className="mt-1 font-mono text-xs text-[var(--color-muted)]">
                       {detailData ? `${detailData.total.toLocaleString('vi-VN')} bản ghi · trang ${detailPage}` : detailScope}
                     </p>
                   </div>
-                  <button type="button" onClick={() => setDetailMetric(null)} className="rounded-lg bg-gray-100 px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-200">Đóng</button>
+                  <button type="button" onClick={() => setDetailMetric(null)} className="rounded-[var(--radius-control)] border border-[var(--color-line)] px-3 py-2 text-sm font-medium text-[var(--color-ink)] transition-colors hover:bg-[var(--color-surface-hover)] focus-visible:bg-[var(--color-surface-hover)]">Đóng</button>
                 </header>
-                {detailError && <p role="alert" className="m-5 rounded-lg bg-red-50 p-3 text-sm text-red-700">{detailError}</p>}
+                {detailError && <p role="alert" className="m-6 rounded-[var(--radius-control)] bg-red-50 p-3 text-sm text-red-700">{detailError}</p>}
                 <div className="max-h-[60vh] overflow-auto">
                   {detailLoading && !detailData ? (
-                    <p className="p-8 text-center text-sm text-gray-500">Đang tải dữ liệu chi tiết...</p>
+                    <p className="px-6 py-8 text-center text-sm text-[var(--color-secondary)]">Đang tải dữ liệu chi tiết...</p>
                   ) : detailData?.items.length ? (
                     <table className="w-full min-w-[700px] text-left text-sm">
-                      <thead className="sticky top-0 bg-gray-50 text-xs font-semibold text-gray-500">
+                      <thead className="sticky top-0 bg-[var(--color-surface-hover)] text-xs font-medium text-[var(--color-muted)]">
                         <tr>
-                          {detailData.columns.map((column) => <th key={column.key} className="px-4 py-3">{column.label}</th>)}
+                          {detailData.columns.map((column) => <th key={column.key} className="px-4 py-3 font-medium">{column.label}</th>)}
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-gray-100">
+                      <tbody className="divide-y divide-[var(--color-line)]">
                         {detailData.items.map((item, index) => (
                           <tr key={String(item.id ?? index)} className="align-top">
                             {detailData.columns.map((column) => {
@@ -503,10 +511,10 @@ export default function AdminAnalyticsPage() {
                               const isDate = value !== null && typeof value === 'string' &&
                                 /At$|Date$/.test(column.key) && !Number.isNaN(Date.parse(value));
                               return (
-                                <td key={column.key} className="max-w-xs px-4 py-3 text-gray-700">
+                                <td key={column.key} className="max-w-xs px-4 py-3 text-[var(--color-secondary)]">
                                   {value === null || value === '' ? '—' :
                                     isDate ? new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(value)) :
-                                    typeof value === 'number' ? value.toLocaleString('vi-VN') : value}
+                                      typeof value === 'number' ? value.toLocaleString('vi-VN') : value}
                                 </td>
                               );
                             })}
@@ -514,15 +522,15 @@ export default function AdminAnalyticsPage() {
                         ))}
                       </tbody>
                     </table>
-                  ) : !detailLoading && <p className="p-8 text-center text-sm text-gray-500">Không có dữ liệu chi tiết trong phạm vi đã chọn.</p>}
+                  ) : !detailLoading && <p className="px-6 py-8 text-center text-sm text-[var(--color-muted)]">Không có dữ liệu chi tiết trong phạm vi đã chọn.</p>}
                 </div>
-                <footer className="flex items-center justify-between border-t border-gray-100 p-4">
-                  <span className="text-xs text-gray-500">
+                <footer className="flex items-center justify-between gap-3 border-t border-[var(--color-line)] p-4">
+                  <span className="font-mono text-xs text-[var(--color-muted)]">
                     {detailData?.total ? `${(detailPage - 1) * (detailData.pageSize) + 1}–${Math.min(detailPage * detailData.pageSize, detailData.total)} / ${detailData.total}` : '0 bản ghi'}
                   </span>
                   <div className="flex gap-2">
-                    <button type="button" onClick={() => setDetailPage((current) => Math.max(1, current - 1))} disabled={detailPage <= 1 || detailLoading} className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 disabled:opacity-40">Trước</button>
-                    <button type="button" onClick={() => setDetailPage((current) => current + 1)} disabled={!detailData || detailPage * detailData.pageSize >= detailData.total || detailLoading} className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-700 disabled:opacity-40">Tiếp</button>
+                    <button type="button" onClick={() => setDetailPage((current) => Math.max(1, current - 1))} disabled={detailPage <= 1 || detailLoading} className="rounded-[var(--radius-control)] border border-[var(--color-line)] px-3 py-2 text-xs font-medium text-[var(--color-ink)] transition-colors hover:bg-[var(--color-surface-hover)] focus-visible:bg-[var(--color-surface-hover)] disabled:opacity-40">Trước</button>
+                    <button type="button" onClick={() => setDetailPage((current) => current + 1)} disabled={!detailData || detailPage * detailData.pageSize >= detailData.total || detailLoading} className="rounded-[var(--radius-control)] border border-[var(--color-line)] px-3 py-2 text-xs font-medium text-[var(--color-ink)] transition-colors hover:bg-[var(--color-surface-hover)] focus-visible:bg-[var(--color-surface-hover)] disabled:opacity-40">Tiếp</button>
                   </div>
                 </footer>
               </section>
@@ -530,24 +538,24 @@ export default function AdminAnalyticsPage() {
           )}
 
           <section aria-label="Chỉ số chưa có nguồn dữ liệu" className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <article className="rounded-xl border border-dashed border-gray-300 bg-gray-50 p-5">
-              <div className="flex items-center gap-2 text-sm font-bold text-gray-700"><Users size={17} /> Lượt truy cập hệ thống</div>
-              <p className="mt-2 text-2xl font-bold text-gray-400">Chưa có dữ liệu</p>
-              <p className="mt-1 text-xs leading-5 text-gray-500">Hệ thống hiện chưa lưu lịch sử truy cập để thống kê chỉ số này.</p>
+            <article className={`${cardClass} border-dashed bg-[var(--color-surface-hover)]`}>
+              <div className="flex items-center gap-2 text-sm font-medium text-[var(--color-secondary)]"><Users size={16} strokeWidth={1.5} /> Lượt truy cập hệ thống</div>
+              <p className="mt-2 text-2xl font-medium text-[var(--color-muted)]">Chưa có dữ liệu</p>
+              <p className="mt-1 text-xs leading-5 text-[var(--color-muted)]">Hệ thống hiện chưa lưu lịch sử truy cập để thống kê chỉ số này.</p>
             </article>
-            <article className="rounded-xl border border-dashed border-gray-300 bg-gray-50 p-5">
-              <div className="flex items-center gap-2 text-sm font-bold text-gray-700"><Clock3 size={17} /> Hiệu suất hệ thống</div>
-              <p className="mt-2 text-2xl font-bold text-gray-400">Chưa có dữ liệu</p>
-              <p className="mt-1 text-xs leading-5 text-gray-500">Chưa có số liệu đo hiệu suất được lưu trong hệ thống; không thay bằng ước tính.</p>
+            <article className={`${cardClass} border-dashed bg-[var(--color-surface-hover)]`}>
+              <div className="flex items-center gap-2 text-sm font-medium text-[var(--color-secondary)]"><Clock3 size={16} strokeWidth={1.5} /> Hiệu suất hệ thống</div>
+              <p className="mt-2 text-2xl font-medium text-[var(--color-muted)]">Chưa có dữ liệu</p>
+              <p className="mt-1 text-xs leading-5 text-[var(--color-muted)]">Chưa có số liệu đo hiệu suất được lưu trong hệ thống; không thay bằng ước tính.</p>
             </article>
           </section>
 
-          <p className="text-xs leading-5 text-gray-400">
+          <p className="text-xs leading-5 text-[var(--color-muted)]">
             Người dùng và số khóa học là số liệu hiện tại của toàn hệ thống. Các chỉ số có bộ lọc thời gian được tổng hợp từ các bản ghi phát sinh trong kỳ đã chọn.
           </p>
         </>
       ) : !error ? (
-        <p role="status" className="rounded-xl border border-gray-100 bg-white p-10 text-center text-sm text-gray-500">
+        <p role="status" className={`${cardClass} text-center text-sm text-[var(--color-muted)]`}>
           Chưa có dữ liệu để thống kê.
         </p>
       ) : null}

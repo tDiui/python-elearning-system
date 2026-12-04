@@ -1,1 +1,72 @@
 @import "tailwindcss";
+
+@theme {
+  --color-page: #f7f8f6;
+  --color-surface: #ffffff;
+  --color-surface-hover: #f1f4f2;
+  --color-line: #dfe5e1;
+  --color-ink: #18211d;
+  --color-secondary: #4f5d56;
+  --color-muted: #78847e;
+  --color-accent: #2f5fbf;
+  --color-accent-hover: #244c9c;
+  --color-accent-soft: #edf3ff;
+  --color-accent-line: #c7d8f7;
+  --color-success: #0f766e;
+  --color-success-hover: #0b5f59;
+  --color-success-soft: #e7f5f2;
+  --color-success-line: #9fd3c8;
+  --color-warning: #b45309;
+  --color-warning-hover: #92400e;
+  --color-warning-soft: #fff4e5;
+  --color-warning-line: #f0c98a;
+  --color-danger: #be123c;
+  --color-danger-hover: #9f1239;
+  --color-danger-soft: #fff0f3;
+  --color-danger-line: #f3b5c2;
+  --color-violet: #6d28d9;
+  --color-violet-hover: #5b21b6;
+  --color-violet-soft: #f3edff;
+  --color-violet-line: #cbb6f5;
+  --color-cyan: #0e7490;
+  --color-cyan-hover: #0b5e76;
+  --color-cyan-soft: #e6f6fb;
+  --color-cyan-line: #a6d8e7;
+  --color-student: var(--color-cyan);
+  --color-student-hover: var(--color-cyan-hover);
+  --color-student-soft: var(--color-cyan-soft);
+  --color-student-line: var(--color-cyan-line);
+  --color-teacher: var(--color-violet);
+  --color-teacher-hover: var(--color-violet-hover);
+  --color-teacher-soft: var(--color-violet-soft);
+  --color-teacher-line: var(--color-violet-line);
+  --color-admin: var(--color-accent);
+  --color-admin-hover: var(--color-accent-hover);
+  --color-admin-soft: var(--color-accent-soft);
+  --color-admin-line: var(--color-accent-line);
+  --font-sans: var(--font-be-vietnam), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
+  --radius-control: 8px;
+  --radius-card: 16px;
+}
+
+html {
+  background: var(--color-page);
+}
+
+body {
+  background: var(--color-page);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--color-accent-soft);
+  color: var(--color-ink);
+}

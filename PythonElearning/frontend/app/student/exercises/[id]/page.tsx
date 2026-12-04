@@ -1,300 +1,908 @@
 "use client";
 
-import { useState, useEffect, use } from 'react';
-import { useRouter } from 'next/navigation';
-import Link from 'next/link';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useParams, useRouter } from 'next/navigation';
+import {
+  ArrowLeft,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  CircleAlert,
+  ClipboardCheck,
+  Code2,
+  Copy,
+  FileCode2,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  TerminalSquare,
+  X,
+} from 'lucide-react';
 
-interface TestCase {
+const API_BASE_URL = 'http://localhost:5000/api/student';
+
+type TestCase = {
   input: string;
-  expected: string;
-  // Khai báo thêm các trường kết quả trả về từ Backend
-  status?: 'Pass' | 'Fail' | 'Error';
-  actual?: string;
-  passed?: boolean;
-}
+  expectedOutput: string;
+  hidden: boolean;
+};
 
-interface ExerciseDetail {
+type PracticeQuestion = {
+  id: string;
+  text: string;
+  points: number;
+  options: { id: string; text: string }[];
+};
+
+type RubricItem = {
   id: number;
-  courseId: number | null;
-  title: string;
-  topicName: string;
-  type: string;
-  difficultyLevel: number;
-  content: string;
-  starterCode: string;
-  hints: string | null;
-  testCases: TestCase[];
-}
+  criteria: string;
+  maxPoints: number;
+};
 
-export default function ExercisePage({ params }: { params: Promise<{ id: string }> }) {
+type TestResultItem = {
+  input: string;
+  expectedOutput: string;
+  actualOutput: string;
+  passed: boolean;
+  hidden?: boolean;
+};
+
+type SubmitResult = {
+  score: number;
+  maxScore: number;
+  feedback: string;
+  testResults?: TestResultItem[];
+  questionResults?: {
+    questionId: string;
+    question: string;
+    selectedAnswerId: string | null;
+    correctAnswerId: string | null;
+    earnedPoints: number;
+    points: number;
+    passed: boolean;
+  }[];
+  passed?: boolean;
+};
+
+type Exercise = {
+  id: number;
+  title: string;
+  subtype?: 'code' | 'multipleChoice' | 'theory';
+  questions?: PracticeQuestion[];
+  description: string;
+  initialCode: string;
+  testCases: TestCase[];
+  rubric: RubricItem[];
+  timeLimitMinutes?: number;
+  maxScore?: number;
+  lessonTitle?: string;
+  courseTitle?: string;
+  courseId?: number;
+};
+
+type HistoryItem = {
+  id: number;
+  score: number | null;
+  status: string;
+  submittedAt: string;
+  timeSpentSeconds?: number;
+  code?: string;
+  feedback?: string;
+  instructorFeedback?: string;
+};
+
+export default function ExerciseDetailPage() {
+  const params = useParams();
   const router = useRouter();
-  const { id } = use(params);
-  const [exercise, setExercise] = useState<ExerciseDetail | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [code, setCode] = useState("");
-  
-  // State quản lý kết quả chạy code
-  const [testResults, setTestResults] = useState<TestCase[]>([]);
+  const exerciseId = (params?.id as string) || '';
+
+  const [exercise, setExercise] = useState<Exercise | null>(null);
+  const [code, setCode] = useState('');
+  const [answers, setAnswers] = useState<Record<string, string>>({});
   const [isRunning, setIsRunning] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [runOutput, setRunOutput] = useState('');
+  const [testResults, setTestResults] = useState<TestResultItem[]>([]);
+  const [activeTab, setActiveTab] = useState<'description' | 'code' | 'result'>('description');
+  const [timeSpent, setTimeSpent] = useState(0);
+  const [showHint, setShowHint] = useState(false);
+  const [result, setResult] = useState<SubmitResult | null>(null);
+  const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [expandedHistory, setExpandedHistory] = useState<number | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [pageError, setPageError] = useState('');
+  const [submitMessage, setSubmitMessage] = useState('');
+  const [copyMessage, setCopyMessage] = useState('');
+  const [saveMessage, setSaveMessage] = useState('');
+  const [confirmSubmit, setConfirmSubmit] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [autosaveStatus, setAutosaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const startTimeRef = useRef(0);
+  const editorRef = useRef<HTMLTextAreaElement>(null);
+
+  const authFetch = useCallback(async (url: string, options: RequestInit = {}) => {
+    const token = localStorage.getItem('token');
+    if (!token) {
+      router.push('/login');
+      throw new Error('Chưa xác thực');
+    }
+    return fetch(url, {
+      ...options,
+      headers: { Authorization: `Bearer ${token}`, ...(options.headers || {}) },
+    });
+  }, [router]);
+
+  const loadHistory = useCallback(async () => {
+    try {
+      const response = await authFetch(`${API_BASE_URL}/results?exerciseId=${exerciseId}`);
+      const contentType = response.headers.get('content-type') || '';
+      if (!response.ok || !contentType.includes('application/json')) return;
+      const payload = await response.json();
+      if (payload.success && Array.isArray(payload.data?.results)) {
+        setHistory(payload.data.results.map((item: {
+          attemptId: number;
+          score: number | null;
+          endTime?: string;
+          startTime?: string;
+          passed?: boolean | null;
+          gradingStatus?: string | null;
+          timeSpentSeconds?: number;
+          code?: string;
+          feedback?: string;
+          instructorFeedback?: string;
+        }) => ({
+          id: item.attemptId,
+          score: item.score,
+          status: item.gradingStatus || (item.passed === true ? 'Đạt' : item.passed === false ? 'Chưa đạt' : 'Đang chấm'),
+          submittedAt: item.endTime || item.startTime || '',
+          timeSpentSeconds: item.timeSpentSeconds,
+          code: item.code,
+          feedback: item.feedback,
+          instructorFeedback: item.instructorFeedback,
+        })));
+      }
+    } catch (historyError) {
+      console.error('Không thể tải lịch sử nộp bài:', historyError);
+    }
+  }, [authFetch, exerciseId]);
 
   useEffect(() => {
+    let active = true;
+
     const fetchExercise = async () => {
       try {
-        const token = localStorage.getItem('token');
-        const res = await fetch(`http://localhost:5000/api/student/exercise?id=${id}`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        const data = await res.json();
-        
-        if (data.success) {
-          setExercise(data.data);
-          
-          // LẤY CODE NHÁP TỪ LOCALSTORAGE (NẾU CÓ)
-          const savedCode = localStorage.getItem(`draft_code_${id}`);
-          if (savedCode) {
-            setCode(savedCode); // Nếu có nháp thì đổ nháp vào
-          } else {
-            setCode(data.data.starterCode || "# Viết code của bạn ở đây\n"); // Không có nháp thì lấy code mẫu từ DB
+        const response = await authFetch(`${API_BASE_URL}/exercise?id=${exerciseId}`);
+        const contentType = response.headers.get('content-type') || '';
+        if (!contentType.includes('application/json')) {
+          throw new Error('Không thể tải bài tập. Vui lòng thử lại.');
+        }
+        const payload = await response.json();
+
+        if (!response.ok || !payload.success || !payload.data) {
+          throw new Error(payload.message || 'Không thể tải bài tập.');
+        }
+        if (!active) return;
+
+        const data: Exercise = payload.data;
+        setExercise(data);
+
+        const draftKey = `draft_code_${exerciseId}`;
+        const submittedKey = `submitted_code_${exerciseId}`;
+        const savedDraft = typeof window !== 'undefined' ? localStorage.getItem(draftKey) : null;
+        let finalCode = data.initialCode || '';
+        if (savedDraft !== null) {
+          finalCode = savedDraft || data.initialCode || '';
+        } else {
+          try {
+            const draftResponse = await authFetch(`${API_BASE_URL}/exercise/${exerciseId}/code/save`);
+            const draftContentType = draftResponse.headers.get('content-type') || '';
+            if (draftContentType.includes('application/json')) {
+              const draftPayload = await draftResponse.json();
+              if (draftResponse.ok && draftPayload.success && typeof draftPayload.data?.code === 'string') {
+                finalCode = draftPayload.data.code || data.initialCode || '';
+              }
+            }
+          } catch (draftError) {
+            console.error('Không thể tải bài làm nháp:', draftError);
           }
         }
-      } catch (err) {
-        console.error(err);
+        setCode(finalCode);
+        if (data.subtype === 'multipleChoice') {
+          const submittedAnswersRaw = localStorage.getItem(submittedKey);
+          if (submittedAnswersRaw) {
+            try {
+              const submittedAnswers = JSON.parse(submittedAnswersRaw);
+              if (submittedAnswers && typeof submittedAnswers === 'object') {
+                setAnswers(submittedAnswers);
+              }
+            } catch {
+              localStorage.removeItem(submittedKey);
+            }
+          }
+        }
+        setSubmitted(data.subtype === 'multipleChoice'
+          ? localStorage.getItem(submittedKey) !== null
+          : localStorage.getItem(submittedKey) === finalCode);
+
+        startTimeRef.current = Date.now();
+        setTimeSpent(0);
+        void loadHistory();
+
+      } catch (fetchError) {
+        console.error('Lỗi tải bài tập:', fetchError);
+        if (active) setPageError(fetchError instanceof Error ? fetchError.message : 'Không thể tải bài tập.');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
-    fetchExercise();
-  }, [id]);
 
-  // HÀM GỌI API CHẠY CODE
-  const handleRunCode = async () => {
+    void fetchExercise();
+    return () => {
+      active = false;
+    };
+  }, [authFetch, exerciseId, loadHistory]);
+
+  useEffect(() => {
+    if (!exercise || loading || result) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(`draft_code_${exerciseId}`, code);
+      } catch {
+        if (active) setAutosaveStatus('idle');
+        return;
+      }
+      void authFetch(`${API_BASE_URL}/exercise/${exerciseId}/code/save`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code }),
+      })
+        .then(async (response) => {
+          if (!response.ok) throw new Error('Không thể lưu bài làm nháp.');
+          return response.json();
+        })
+        .then((payload) => {
+          if (active) setAutosaveStatus(payload?.success === false ? 'idle' : 'saved');
+        })
+        .catch((saveError) => {
+          console.error('Không thể lưu bài làm nháp:', saveError);
+          if (active) setAutosaveStatus('idle');
+        });
+    }, 700);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [authFetch, code, exercise, exerciseId, loading, result]);
+
+  useEffect(() => {
+    if (!exercise) return;
+    const interval = window.setInterval(() => {
+      const elapsed = Math.floor((Date.now() - startTimeRef.current) / 1000);
+      setTimeSpent(elapsed);
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [exercise]);
+
+  const runCode = async () => {
     if (!exercise || !code.trim()) return;
     setIsRunning(true);
-    setTestResults([]); // Reset kết quả cũ
+    setRunOutput('');
+    setTestResults([]);
+    setActiveTab('result');
 
     try {
-      const token = localStorage.getItem('token');
-      const res = await fetch('http://localhost:5000/api/student/execute', {
+      const response = await authFetch(`${API_BASE_URL}/execute`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          code: code,
-          testCases: exercise.testCases
-        })
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, testCases: exercise.testCases || [] }),
       });
-
-      const data = await res.json();
-      if (data.success) {
-        setTestResults(data.results); // Lưu kết quả trả về
-      } else {
-        alert(data.message || "Có lỗi xảy ra khi chấm bài");
+      const payload = await response.json();
+      if (!response.ok || !payload.success) {
+        setRunOutput(payload.message || 'Không thể chạy code. Vui lòng thử lại.');
+        return;
       }
-    } catch (error) {
-      console.error("Lỗi khi gửi code:", error);
-      alert("Không thể kết nối đến máy chủ chấm code.");
+
+      const nextResults = Array.isArray(payload.results)
+        ? payload.results.map((item: Record<string, unknown>) => ({
+            input: typeof item.input === 'string' ? item.input : '',
+            expectedOutput: typeof item.expectedOutput === 'string' ? item.expectedOutput : (typeof item.expected === 'string' ? item.expected : ''),
+            actualOutput: typeof item.actualOutput === 'string' ? item.actualOutput : (typeof item.actual === 'string' ? item.actual : ''),
+            passed: item.passed === true,
+            hidden: item.hidden === true,
+          }))
+        : [];
+      setTestResults(nextResults);
+      const passCount = nextResults.filter((item: TestResultItem) => item.passed).length;
+      setRunOutput(`Đã chạy ${nextResults.length} test case. Đạt ${passCount}/${nextResults.length}.`);
+    } catch (runError) {
+      console.error('Lỗi chạy code:', runError);
+      setRunOutput(runError instanceof Error ? runError.message : 'Không thể chạy code. Vui lòng thử lại.');
     } finally {
       setIsRunning(false);
     }
   };
 
-// HÀM XỬ LÝ NỘP BÀI (SUBMIT) VÀ LƯU DATABASE
-  const handleSubmit = async () => {
-    // 1. Kiểm tra điều kiện nộp bài
-    if (!exercise?.courseId) {
-      alert("Không xác định được khóa học của bài tập.");
-      return;
-    }
+  const submitQuiz = async () => {
+    if (!exercise || isSubmitting) return;
 
-    if (testResults.length === 0) {
-      alert("Vui lòng bấm 'Run Code' để chạy thử trước khi nộp bài!");
-      return;
-    }
+    setIsSubmitting(true);
+    setSubmitMessage('');
 
-    const isAllPassed = testResults.every(tc => tc.passed === true);
-    
-    if (!isAllPassed) {
-      alert("Code của bạn chưa vượt qua hết các Test Cases. Vui lòng sửa lại!");
-      return;
-    }
-
-    // 2. Gửi API lưu xuống Database
     try {
-      const token = localStorage.getItem('token');
-      const res = await fetch('http://localhost:5000/api/student/submit-exercise', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          exerciseId: id, 
-          courseId: exercise.courseId,
-          code: code,     
-          isPassed: true  
-        })
-      });
-
-      const data = await res.json();
-      
-      if (data.success) {
-        alert("🎉 Chúc mừng! Code của bạn đã được lưu vào hệ thống.");
-        
-        // Dọn dẹp bản nháp trong LocalStorage vì bài đã nộp thành công
-        localStorage.removeItem(`draft_code_${id}`);
-        
-        // Chuyển hướng sinh viên về trang Thư viện Bài tập
-        router.push('/student/exercises');
-      } else {
-        alert("Lỗi lưu bài: " + data.message);
+      if (!exercise.courseId) {
+        setSubmitMessage('Không thể nộp bài vì thiếu thông tin khóa học.');
+        return;
       }
-    } catch (error) {
-      console.error("Lỗi khi gọi API nộp bài:", error);
-      alert("Không thể kết nối đến máy chủ.");
+      const isMultipleChoice = exercise.subtype === 'multipleChoice';
+      const response = await authFetch(`${API_BASE_URL}/submit-exercise`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          exerciseId: Number(exerciseId),
+          courseId: exercise.courseId,
+          code: isMultipleChoice ? '' : code,
+          answers: isMultipleChoice
+            ? (exercise.questions || []).map((question) => ({
+                questionId: question.id,
+                value: answers[question.id] ?? null,
+              }))
+            : undefined,
+        }),
+      });
+      const payload = await response.json();
+
+      if (!response.ok || !payload.success) {
+        setSubmitMessage(payload.message || 'Không thể nộp bài. Vui lòng thử lại.');
+        return;
+      }
+
+      setResult(payload.data || { score: 0, maxScore: exercise.maxScore || 10, passed: false });
+      setTestResults(payload.data?.testResults || []);
+      setActiveTab('result');
+      setConfirmSubmit(false);
+      setSubmitted(true);
+      localStorage.setItem(
+        `submitted_code_${exerciseId}`,
+        isMultipleChoice ? JSON.stringify(answers) : code
+      );
+      localStorage.removeItem(`draft_code_${exerciseId}`);
+      void authFetch(`${API_BASE_URL}/exercise/${exerciseId}/code/save`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: '' }),
+      }).catch((saveError) => console.error('Không thể xóa bài làm nháp:', saveError));
+      setSubmitMessage(payload.message || 'Nộp bài thành công');
+      void loadHistory();
+    } catch (submitError) {
+      console.error('Lỗi nộp bài:', submitError);
+      setSubmitMessage(submitError instanceof Error
+        ? submitError.message
+        : 'Không thể nộp bài. Vui lòng thử lại.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  if (loading) return <div className="h-screen flex items-center justify-center">Đang tải môi trường Code...</div>;
-  if (!exercise) return <div className="h-screen flex items-center justify-center">Bài tập không tồn tại!</div>;
+  const copyCode = async () => {
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopyMessage('Code đã được copy');
+    } catch {
+      setCopyMessage('Không thể copy code trong trình duyệt này');
+    }
+  };
 
-  // Quyết định xem sẽ hiển thị Test Case gốc hay Test Case đã có kết quả
-  const displayTestCases = testResults.length > 0 ? testResults : exercise.testCases;
+  const saveDraft = async () => {
+    setAutosaveStatus('saving');
+    localStorage.setItem(`draft_code_${exerciseId}`, code);
+    try {
+      const response = await authFetch(`${API_BASE_URL}/exercise/${exerciseId}/code/save`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code }),
+      });
+      const payload = await response.json();
+      setAutosaveStatus(payload.success === false ? 'idle' : 'saved');
+      setSaveMessage(payload.message || 'Đã lưu bài làm nháp');
+    } catch (saveError) {
+      console.error('Không thể lưu bài làm nháp:', saveError);
+      setAutosaveStatus('saved');
+      setSaveMessage('Đã lưu bài làm nháp trên thiết bị này');
+    }
+  };
+
+  const resetCode = () => {
+    if (!exercise) return;
+    setCode(exercise.initialCode || '');
+    setSubmitted(false);
+    localStorage.removeItem(`submitted_code_${exerciseId}`);
+    setAutosaveStatus('saving');
+    setCopyMessage('');
+    setSaveMessage('');
+  };
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center">
+        <span className="flex items-center gap-2 text-sm text-[var(--color-secondary)]">
+          <RefreshCw size={16} strokeWidth={1.5} className="animate-spin" aria-hidden="true" />
+          Đang tải bài tập
+        </span>
+      </div>
+    );
+  }
+
+  if (pageError || !exercise) {
+    return (
+      <div className="mx-auto max-w-3xl rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-8 text-center">
+        <CircleAlert size={18} strokeWidth={1.5} className="mx-auto mb-4 text-[var(--color-muted)]" aria-hidden="true" />
+        <h1 className="text-lg font-medium text-[var(--color-ink)]">Không thể tải bài tập</h1>
+        <p className="mt-2 text-sm text-[var(--color-secondary)]">{pageError || 'Bài tập không tồn tại hoặc đã bị xóa.'}</p>
+        <button
+          type="button"
+          onClick={() => router.push('/student/exercises')}
+          className="mt-6 inline-flex items-center gap-2 rounded-[var(--radius-control)] bg-[var(--color-accent)] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[var(--color-accent-hover)]"
+        >
+          <ArrowLeft size={16} strokeWidth={1.5} aria-hidden="true" />
+          Danh sách bài tập
+        </button>
+      </div>
+    );
+  }
+
+  const subtype = exercise.subtype || 'code';
+  const practiceQuestions = exercise.questions || [];
+  const allMultipleChoiceAnswered = practiceQuestions.length > 0 && practiceQuestions.every((question) => Boolean(answers[question.id]));
+  const canSubmitPractice = subtype === 'multipleChoice'
+    ? allMultipleChoiceAnswered
+    : subtype === 'code'
+      ? Boolean(code.trim())
+      : false;
+  const scorePercent = result && (result.maxScore ?? 0) > 0 ? Math.round((Number(result.score) / Number(result.maxScore)) * 100) : 0;
 
   return (
-    <div className="flex h-screen bg-white overflow-hidden text-sm">
-      
-      {/* CỘT TRÁI: ĐỀ BÀI (Giữ nguyên) */}
-      <div className="w-[380px] border-r border-gray-200 flex flex-col shrink-0">
-        <div className="p-6 border-b border-gray-100">
-          <Link href="/student/exercises" className="text-gray-400 hover:text-blue-600 font-medium mb-4 inline-block transition-colors">
-            ← Quay lại thư viện
-          </Link>
-          <div className="flex gap-2 mb-3">
-            <span className="text-[11px] font-bold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-full uppercase tracking-wider">{exercise.type}</span>
-            <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider
-              ${exercise.difficultyLevel === 1 ? 'text-emerald-600 bg-emerald-50' : 
-                exercise.difficultyLevel === 2 ? 'text-amber-600 bg-amber-50' : 'text-red-600 bg-red-50'}`}>
-              {exercise.difficultyLevel === 1 ? 'Easy' : exercise.difficultyLevel === 2 ? 'Medium' : 'Hard'}
+    <div className="mx-auto max-w-[1500px] pb-12">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <button
+            type="button"
+            onClick={() => router.push('/student/exercises')}
+            className="mb-3 inline-flex items-center gap-2 text-sm text-[var(--color-secondary)] transition-colors hover:text-[var(--color-ink)]"
+          >
+            <ArrowLeft size={16} strokeWidth={1.5} aria-hidden="true" />
+            Danh sách bài tập
+          </button>
+          <p className="text-xs text-[var(--color-muted)]">{exercise.lessonTitle || exercise.courseTitle || 'Bài tập Python'}</p>
+          <h1 className="mt-1 text-xl font-medium text-[var(--color-ink)] sm:text-2xl">{exercise.title}</h1>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--color-secondary)]">
+          {(isSubmitting || autosaveStatus === 'saving' || result || autosaveStatus === 'saved') && (
+            <span role="status" className="rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] px-2.5 py-1.5">
+              {isSubmitting || autosaveStatus === 'saving' ? 'Đang lưu...' : 'Đã lưu'}
             </span>
-          </div>
-          <h1 className="text-2xl font-bold text-gray-900 mb-1">{exercise.title}</h1>
-          <p className="text-gray-500 text-xs flex items-center gap-1.5">
-            <span className="text-red-500">🎯</span> Topic: {exercise.topicName}
-          </p>
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
-          <div 
-            className="prose prose-sm max-w-none text-gray-700 leading-relaxed
-            [&>h3]:text-[15px] [&>h3]:font-bold [&>h3]:text-gray-900 [&>h3]:mb-2 [&>h3]:mt-6 first:[&>h3]:mt-0
-            [&>p]:mb-3 [&>ul]:list-disc [&>ul]:pl-5 [&>ul]:mb-3 [&>ul>li]:mb-1
-            [&>code]:bg-blue-50 [&>code]:text-blue-600 [&>code]:px-1 [&>code]:rounded"
-            dangerouslySetInnerHTML={{ __html: exercise.content }}
-          />
+          )}
+          <span className="rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] px-2.5 py-1.5 tabular-nums">{timeSpent} giây</span>
+          {typeof exercise.maxScore === 'number' && (
+            <span className="rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] px-2.5 py-1.5 tabular-nums">{exercise.maxScore} điểm</span>
+          )}
         </div>
       </div>
 
-      {/* CỘT GIỮA: MÔI TRƯỜNG CODE (IDE) */}
-      <div className="flex-1 flex flex-col bg-[#0f172a]">
-        <div className="h-12 bg-[#1e293b] flex items-center justify-between px-4 shrink-0">
-          <div className="flex gap-2">
-            <div className="w-3 h-3 rounded-full bg-red-500"></div>
-            <div className="w-3 h-3 rounded-full bg-amber-500"></div>
-            <div className="w-3 h-3 rounded-full bg-emerald-500"></div>
-          </div>
-          <div className="text-gray-400 text-xs font-mono">solution.py</div>
-          <div className="text-gray-500 text-xs">Python 3.11</div>
-        </div>
-
-        <div className="flex-1 p-6 relative">
-          <textarea 
-            value={code}
-            onChange={(e) => {
-              setCode(e.target.value);
-              // TỰ ĐỘNG LƯU NHÁP VÀO LOCALSTORAGE
-              localStorage.setItem(`draft_code_${id}`, e.target.value);
-            }}
-            className="w-full h-full bg-transparent text-gray-100 font-mono text-[14px] resize-none outline-none leading-loose spellcheck-false"
-            spellCheck="false"
-          />
-        </div>
-
-        <div className="h-16 bg-white border-t border-gray-200 flex items-center px-6 gap-3 shrink-0">
-          <button 
-            onClick={handleRunCode}
-            disabled={isRunning}
-            className={`${isRunning ? 'bg-gray-300 text-gray-500 cursor-not-allowed' : 'bg-gray-100 hover:bg-gray-200 text-gray-700'} font-bold px-6 py-2.5 rounded-lg text-[13px] flex items-center gap-2 transition-colors`}
-          >
-            {isRunning ? '⏳ Đang chấm...' : '▶ Run Code'}
-          </button>
-            <button 
-            onClick={handleSubmit}
-            className="bg-blue-600 hover:bg-blue-700 text-white font-bold px-8 py-2.5 rounded-lg text-[13px] flex items-center gap-2 transition-colors shadow-sm"
-          >
-            ✓ Submit
-          </button>
-        </div>
-      </div>
-
-      {/* CỘT PHẢI: TEST CASES & KẾT QUẢ */}
-      <div className="w-[320px] border-l border-gray-200 bg-gray-50 flex flex-col shrink-0">
-        <div className="flex-1 overflow-y-auto p-6">
-          <h3 className="font-bold text-gray-900 mb-4 text-[14px]">Test Cases</h3>
-          
-          <div className="space-y-3">
-            {displayTestCases && displayTestCases.length > 0 ? (
-              displayTestCases.map((tc, idx) => {
-                // Logic đổi màu giao diện dựa trên kết quả
-                const isPass = tc.passed === true;
-                const isFail = tc.passed === false && tc.status !== 'Error';
-                const isError = tc.status === 'Error';
-
-                let badgeClass = "bg-gray-200 text-gray-500";
-                let badgeText = "Chờ";
-
-                if (isPass) { badgeClass = "bg-emerald-100 text-emerald-600"; badgeText = "Pass"; }
-                else if (isFail) { badgeClass = "bg-red-100 text-red-600"; badgeText = "Fail"; }
-                else if (isError) { badgeClass = "bg-amber-100 text-amber-600"; badgeText = "Error"; }
-                else if (isRunning) { badgeClass = "bg-blue-100 text-blue-600"; badgeText = "Running"; }
-
-                let borderClass = "border-gray-200";
-                if (isPass) borderClass = "border-emerald-300 shadow-sm";
-                if (isFail || isError) borderClass = "border-red-300 shadow-sm";
-
-                return (
-                  <div key={idx} className={`bg-white border ${borderClass} rounded-xl p-4 transition-all duration-300`}>
-                    <div className="flex justify-between items-center mb-2">
-                      <span className="font-bold text-gray-900 text-xs">Test {idx + 1}</span>
-                      <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${badgeClass}`}>
-                        {badgeText}
-                      </span>
-                    </div>
-                    <div className="text-[11px] font-mono text-gray-500 space-y-1.5">
-                      <div><span className="text-gray-400 block mb-0.5 text-[10px]">INPUT</span> <span className="text-gray-800 bg-gray-100 px-1.5 py-0.5 rounded">{tc.input || 'None'}</span></div>
-                      <div><span className="text-gray-400 block mb-0.5 text-[10px]">EXPECTED OUTPUT</span> <span className="text-gray-800 bg-gray-100 px-1.5 py-0.5 rounded">{tc.expected}</span></div>
-                      
-                      {/* Chỉ hiện Actual Output khi đã chạy code xong */}
-                      {tc.actual !== undefined && (
-                        <div className="pt-2 mt-2 border-t border-gray-100">
-                          <span className={`${isPass ? 'text-emerald-500' : 'text-red-500'} block mb-0.5 text-[10px] font-bold`}>YOUR OUTPUT</span> 
-                          <span className={`px-1.5 py-0.5 rounded whitespace-pre-wrap block ${isPass ? 'text-emerald-700 bg-emerald-50' : 'text-red-700 bg-red-50'}`}>
-                            {tc.actual || '"" (Trống)'}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )
-              })
-            ) : (
-              <div className="text-xs text-gray-400 italic">Chưa có test case mẫu.</div>
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <section className="min-w-0 overflow-hidden rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)]">
+          <div className="flex flex-col gap-3 border-b border-[var(--color-line)] bg-[var(--color-surface-hover)] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap gap-1">
+              {([
+                ['description', 'Đề bài', FileCode2],
+                ...(subtype === 'code' ? [['code', 'Code', Code2] as const] : []),
+                ...(subtype !== 'theory' ? [['result', 'Kết quả', TerminalSquare] as const] : []),
+              ] as const).map(([key, label, Icon]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setActiveTab(key)}
+                  className={`inline-flex items-center gap-2 rounded-[var(--radius-control)] px-3 py-2 text-sm transition-colors ${
+                    activeTab === key
+                      ? 'bg-[var(--color-surface)] text-[var(--color-accent)]'
+                      : 'text-[var(--color-secondary)] hover:text-[var(--color-ink)]'
+                  }`}
+                >
+                  <Icon size={16} strokeWidth={1.5} aria-hidden="true" />
+                  {label}
+                </button>
+              ))}
+            </div>
+            {subtype === 'code' && (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={resetCode}
+                  className="inline-flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2 text-xs text-[var(--color-secondary)] transition-colors hover:bg-[var(--color-surface-hover)]"
+                >
+                  <RotateCcw size={16} strokeWidth={1.5} aria-hidden="true" />
+                  Đặt lại code
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void copyCode()}
+                  className="inline-flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2 text-xs text-[var(--color-secondary)] transition-colors hover:bg-[var(--color-surface-hover)]"
+                >
+                  <Copy size={16} strokeWidth={1.5} aria-hidden="true" />
+                  Copy
+                </button>
+              </div>
             )}
           </div>
-        </div>
-      </div>
 
+          {copyMessage && (
+            <p role="status" className="border-b border-[var(--color-line)] bg-[var(--color-accent-soft)] px-4 py-2 text-xs text-[var(--color-accent)]">{copyMessage}</p>
+          )}
+
+          {activeTab === 'description' && (
+            <div className="p-5 sm:p-6">
+              <div className="rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface-hover)] p-5">
+                <p className="mb-2 text-xs text-[var(--color-muted)]">Yêu cầu bài tập</p>
+                <p className="whitespace-pre-wrap text-sm leading-7 text-[var(--color-ink)]">{exercise.description}</p>
+                {subtype === 'theory' && (
+                  <p className="mt-3 rounded-[var(--radius-control)] bg-[var(--color-accent-soft)] p-3 text-xs text-[var(--color-accent)]">
+                    Đây là bài lý thuyết chỉ để đọc, không cần nộp bài.
+                  </p>
+                )}
+              </div>
+
+              {subtype === 'multipleChoice' && (
+                <div className="mt-5 flex flex-col gap-3">
+                  {(exercise.questions || []).map((question, questionIndex) => (
+                    <fieldset key={question.id} className="rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-4">
+                      <legend className="sr-only">Câu hỏi {questionIndex + 1}</legend>
+                      <p className="text-sm leading-6 text-[var(--color-ink)]">
+                        Câu {questionIndex + 1}. {question.text}
+                      </p>
+                      <p className="mt-1 text-xs text-[var(--color-muted)]">{question.points} điểm</p>
+                      <div className="mt-3 space-y-2">
+                        {question.options.map((option) => (
+                          <label
+                            key={option.id}
+                            className="flex cursor-pointer items-start gap-3 rounded-[var(--radius-control)] border border-[var(--color-line)] p-3 text-sm text-[var(--color-secondary)] transition-colors hover:border-[var(--color-accent-line)] has-[:checked]:border-[var(--color-accent)] has-[:checked]:bg-[var(--color-accent-soft)]"
+                          >
+                            <input
+                              type="radio"
+                              name={`practice-question-${question.id}`}
+                              value={option.id}
+                              checked={answers[question.id] === option.id}
+                              onChange={() => {
+                                setAnswers((current) => ({ ...current, [question.id]: option.id }));
+                                setSubmitted(false);
+                                localStorage.removeItem(`submitted_code_${exerciseId}`);
+                              }}
+                              className="mt-0.5 accent-[var(--color-accent)]"
+                            />
+                            <span>{option.text}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  ))}
+                </div>
+              )}
+
+              {subtype === 'code' && (exercise.testCases || []).length > 0 && (
+                <div className="mt-5">
+                  <h2 className="text-sm font-medium text-[var(--color-ink)]">Test cases mẫu</h2>
+                  <div className="mt-3 flex flex-col gap-2">
+                    {(exercise.testCases || []).filter((testCase) => !testCase.hidden).map((testCase, index) => (
+                      <div key={index} className="rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] p-3">
+                        <p className="text-xs text-[var(--color-muted)]">Ví dụ {index + 1}</p>
+                        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                          <div className="rounded-[var(--radius-control)] bg-[var(--color-page)] p-2.5">
+                            <p className="text-xs text-[var(--color-muted)]">Input</p>
+                            <pre className="mt-1 overflow-x-auto whitespace-pre-wrap font-mono text-xs leading-5 text-[var(--color-secondary)]">{testCase.input}</pre>
+                          </div>
+                          <div className="rounded-[var(--radius-control)] bg-[var(--color-page)] p-2.5">
+                            <p className="text-xs text-[var(--color-muted)]">Output mong đợi</p>
+                            <pre className="mt-1 overflow-x-auto whitespace-pre-wrap font-mono text-xs leading-5 text-[var(--color-secondary)]">{testCase.expectedOutput}</pre>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {(exercise.rubric || []).length > 0 && (
+                <div className="mt-5">
+                  <button
+                    type="button"
+                    onClick={() => setShowHint((previous) => !previous)}
+                    className="inline-flex items-center gap-2 text-sm text-[var(--color-secondary)] transition-colors hover:text-[var(--color-ink)]"
+                  >
+                    {showHint ? 'Ẩn tiêu chí chấm điểm' : 'Xem tiêu chí chấm điểm'}
+                    {showHint ? <ChevronUp size={16} strokeWidth={1.5} aria-hidden="true" /> : <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />}
+                  </button>
+                  {showHint && (
+                    <div className="mt-3 flex flex-col gap-2">
+                      {(exercise.rubric || []).map((item) => (
+                        <div key={item.id} className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] p-3 text-sm">
+                          <span className="text-[var(--color-secondary)]">{item.criteria}</span>
+                          <span className="shrink-0 tabular-nums text-[var(--color-ink)]">{item.maxPoints} điểm</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'code' && subtype === 'code' && (
+            <div className="p-4 sm:p-5">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-muted)]">
+                <span className="inline-flex items-center gap-2">
+                  <Code2 size={16} strokeWidth={1.5} aria-hidden="true" />
+                  main.py
+                </span>
+                <span className="tabular-nums">{code.length} ký tự</span>
+              </div>
+              <div className="overflow-hidden rounded-[var(--radius-control)] border border-[#334155] bg-[#0f172a]">
+                <div className="flex items-center gap-2 border-b border-[#334155] bg-[#1e293b] px-4 py-2.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#ef4444]" aria-hidden="true" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#f59e0b]" aria-hidden="true" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#22c55e]" aria-hidden="true" />
+                  <span className="ml-2 font-mono text-xs text-slate-300">solution.py · Python 3</span>
+                </div>
+                <textarea
+                  ref={editorRef}
+                  value={code}
+                  onChange={(event) => {
+                    setCode(event.target.value);
+                    setSubmitted(false);
+                    localStorage.removeItem(`submitted_code_${exerciseId}`);
+                    setAutosaveStatus('saving');
+                    setCopyMessage('');
+                  }}
+                  spellCheck={false}
+                  aria-label="Code Python"
+                  className="min-h-[420px] w-full resize-y bg-transparent p-4 font-mono text-sm leading-6 text-slate-100 outline-none placeholder:text-slate-500"
+                  placeholder="# Viết code của bạn ở đây"
+                />
+              </div>
+              {saveMessage && (
+                <p role="status" className="mt-3 text-xs text-[var(--color-secondary)]">{saveMessage}</p>
+              )}
+              <div className="mt-4 flex flex-wrap gap-3">
+                <button
+                  type="button"
+                  onClick={() => void runCode()}
+                  disabled={isRunning || !code.trim()}
+                  className="inline-flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-4 py-2.5 text-sm text-[var(--color-secondary)] transition-colors hover:bg-[var(--color-surface-hover)] disabled:opacity-50"
+                >
+                  {isRunning ? <RefreshCw size={16} strokeWidth={1.5} className="animate-spin" aria-hidden="true" /> : <TerminalSquare size={16} strokeWidth={1.5} aria-hidden="true" />}
+                  Chạy thử
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void saveDraft()}
+                  className="inline-flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-4 py-2.5 text-sm text-[var(--color-secondary)] transition-colors hover:bg-[var(--color-surface-hover)]"
+                >
+                  <Save size={16} strokeWidth={1.5} aria-hidden="true" />
+                  Lưu nháp
+                </button>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'result' && (
+            <div className="p-5 sm:p-6">
+              {result ? (
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface-hover)] p-5">
+                    <div>
+                      <p className="text-xs text-[var(--color-muted)]">Kết quả chấm điểm</p>
+                      <p className="mt-2 text-3xl font-medium tabular-nums text-[var(--color-ink)]">{result.score}/{result.maxScore}</p>
+                      <p className="mt-1 text-xs tabular-nums text-[var(--color-secondary)]">{scorePercent}%</p>
+                    </div>
+                    <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm ${
+                      result.passed || scorePercent >= 50
+                        ? 'border-[var(--color-success-line)] bg-[var(--color-success-soft)] text-[var(--color-success)]'
+                        : 'border-[var(--color-danger-line)] bg-[var(--color-danger-soft)] text-[var(--color-danger)]'
+                    }`}>
+                      {result.passed || scorePercent >= 50 ? <CheckCircle2 size={16} strokeWidth={1.5} aria-hidden="true" /> : <X size={16} strokeWidth={1.5} aria-hidden="true" />}
+                      {result.passed || scorePercent >= 50 ? 'Đạt' : 'Chưa đạt'}
+                    </span>
+                  </div>
+                  {submitMessage && (
+                    <p role="status" className="mt-3 text-sm text-[var(--color-secondary)]">{submitMessage}</p>
+                  )}
+                  <p className="mt-5 whitespace-pre-wrap text-sm leading-7 text-[var(--color-secondary)]">{result.feedback}</p>
+
+                  {(result.questionResults || []).length > 0 && (
+                    <div className="mt-5 flex flex-col gap-2">
+                      {result.questionResults?.map((questionResult, index) => (
+                        <div key={questionResult.questionId || index} className="rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] p-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-sm text-[var(--color-ink)]">Câu {index + 1}. {questionResult.question}</p>
+                            <span className={`inline-flex items-center gap-2 text-xs ${
+                              questionResult.passed ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'
+                            }`}>
+                              {questionResult.passed ? <Check size={16} strokeWidth={1.5} aria-hidden="true" /> : <X size={16} strokeWidth={1.5} aria-hidden="true" />}
+                              {questionResult.earnedPoints}/{questionResult.points} điểm
+                            </span>
+                          </div>
+                          {!questionResult.passed && questionResult.correctAnswerId && (
+                            <p className="mt-2 text-xs text-[var(--color-muted)]">Đáp án đúng đã được lưu trong hệ thống.</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {testResults.length > 0 && (
+                    <div className="mt-5 flex flex-col gap-2">
+                      {testResults.map((testResult, index) => (
+                        <div key={index} className="rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] p-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-sm text-[var(--color-ink)]">Test {index + 1}{testResult.hidden ? ' · Ẩn' : ''}</p>
+                            <span className={`inline-flex items-center gap-2 text-xs ${
+                              testResult.passed ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'
+                            }`}>
+                              {testResult.passed ? <Check size={16} strokeWidth={1.5} aria-hidden="true" /> : <X size={16} strokeWidth={1.5} aria-hidden="true" />}
+                              {testResult.passed ? 'Đạt' : 'Chưa đạt'}
+                            </span>
+                          </div>
+                          {!testResult.passed && (
+                            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                              <div className="rounded-[var(--radius-control)] bg-[var(--color-page)] p-2.5">
+                                <p className="text-xs text-[var(--color-muted)]">Mong đợi</p>
+                                <pre className="mt-1 overflow-x-auto whitespace-pre-wrap font-mono text-xs leading-5 text-[var(--color-secondary)]">{testResult.expectedOutput}</pre>
+                              </div>
+                              <div className="rounded-[var(--radius-control)] bg-[var(--color-page)] p-2.5">
+                                <p className="text-xs text-[var(--color-muted)]">Thực tế</p>
+                                <pre className="mt-1 overflow-x-auto whitespace-pre-wrap font-mono text-xs leading-5 text-[var(--color-secondary)]">{testResult.actualOutput}</pre>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div>
+                  <div className="rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-page)] p-4">
+                    <div className="mb-3 flex items-center gap-2 border-b border-[var(--color-line)] pb-2 text-xs text-[var(--color-muted)]">
+                      <TerminalSquare size={16} strokeWidth={1.5} aria-hidden="true" />
+                      Đầu ra chạy thử
+                    </div>
+                    <pre className="min-h-32 overflow-x-auto whitespace-pre-wrap font-mono text-xs leading-6 text-[var(--color-secondary)]">
+                      {runOutput || '>>> Chưa có đầu ra. Chạy thử code để xem kết quả.'}
+                    </pre>
+                  </div>
+
+                  {testResults.length > 0 && (
+                    <div className="mt-4 flex flex-col gap-2">
+                      {testResults.map((testResult, index) => (
+                        <div key={index} className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] p-3">
+                          <span className="text-sm text-[var(--color-ink)]">Test {index + 1}</span>
+                          <span className={`inline-flex items-center gap-2 text-xs ${
+                            testResult.passed ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'
+                          }`}>
+                            {testResult.passed ? <Check size={16} strokeWidth={1.5} aria-hidden="true" /> : <X size={16} strokeWidth={1.5} aria-hidden="true" />}
+                            {testResult.passed ? 'Đạt' : 'Chưa đạt'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+
+        <aside className="flex flex-col gap-5">
+          {subtype !== 'theory' && (
+            <section className="rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-5">
+              <h2 className="text-sm font-medium text-[var(--color-ink)]">Nộp bài</h2>
+              <p className="mt-2 text-xs leading-6 text-[var(--color-secondary)]">
+                {subtype === 'multipleChoice'
+                  ? 'Bài làm sẽ được chấm ngay khi nộp. Bạn có thể xem lại kết quả và lịch sử nộp bài trong trang này.'
+                  : 'Bài làm sẽ được chấm bằng toàn bộ test cases. Bạn có thể xem lại kết quả và lịch sử nộp bài trong trang này.'}
+              </p>
+
+              {submitMessage && activeTab !== 'result' && (
+                <p role="status" className="mt-3 rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface-hover)] p-3 text-xs text-[var(--color-secondary)]">{submitMessage}</p>
+              )}
+
+              {submitted ? (
+                <p role="status" className="mt-4 rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface-hover)] p-3 text-xs leading-6 text-[var(--color-secondary)]">
+                  Bài này đã nộp. {subtype === 'code' ? 'Sửa code hoặc bấm “Khôi phục code gốc”' : 'Chọn lại đáp án'} để nộp lại.
+                </p>
+              ) : confirmSubmit ? (
+                <div role="status" className="mt-4 rounded-[var(--radius-control)] border border-[var(--color-accent-line)] bg-[var(--color-accent-soft)] p-3">
+                  <p className="text-sm text-[var(--color-ink)]">Bạn có chắc muốn nộp bài?</p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void submitQuiz()}
+                      className="inline-flex items-center gap-2 rounded-[var(--radius-control)] bg-[var(--color-accent)] px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-[var(--color-accent-hover)]"
+                    >
+                      <Check size={16} strokeWidth={1.5} aria-hidden="true" />
+                      Xác nhận nộp bài
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmSubmit(false)}
+                      className="inline-flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2 text-xs text-[var(--color-secondary)] transition-colors hover:bg-[var(--color-surface-hover)]"
+                    >
+                      <X size={16} strokeWidth={1.5} aria-hidden="true" />
+                      Hủy
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmSubmit(true)}
+                  disabled={isSubmitting || !canSubmitPractice}
+                  className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-[var(--radius-control)] bg-[var(--color-accent)] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[var(--color-accent-hover)] disabled:opacity-50"
+                >
+                  <ClipboardCheck size={16} strokeWidth={1.5} aria-hidden="true" />
+                  {isSubmitting ? 'Đang nộp bài' : 'Nộp bài chấm điểm'}
+                </button>
+              )}
+            </section>
+          )}
+
+          <section className="rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-5">
+            <h2 className="text-sm font-medium text-[var(--color-ink)]">Lịch sử nộp bài</h2>
+            {history.length === 0 ? (
+              <p className="mt-3 text-xs leading-6 text-[var(--color-secondary)]">Bạn chưa nộp bài tập này.</p>
+            ) : (
+              <div className="mt-3 flex flex-col gap-2">
+                {history.map((item) => (
+                  <div key={item.id} className="rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface-hover)] p-3">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedHistory(expandedHistory === item.id ? null : item.id)}
+                      className="flex w-full items-center justify-between gap-3 text-left text-xs"
+                    >
+                      <span className="text-[var(--color-secondary)]">{new Date(item.submittedAt).toLocaleString('vi-VN')}</span>
+                      <span className="flex items-center gap-2">
+                        <span className="tabular-nums text-[var(--color-ink)]">{item.score === null ? item.status : `${item.score} điểm`}</span>
+                        {expandedHistory === item.id
+                          ? <ChevronUp size={16} strokeWidth={1.5} aria-hidden="true" />
+                          : <ChevronDown size={16} strokeWidth={1.5} aria-hidden="true" />}
+                      </span>
+                    </button>
+                    {expandedHistory === item.id && (
+                      <div className="mt-3 border-t border-[var(--color-line)] pt-3">
+                        {typeof item.timeSpentSeconds === 'number' && (
+                          <p className="text-xs tabular-nums text-[var(--color-secondary)]">Thời gian làm bài: {item.timeSpentSeconds} giây</p>
+                        )}
+                        {item.feedback && (
+                          <p className="mt-2 whitespace-pre-wrap text-xs leading-6 text-[var(--color-secondary)]">{item.feedback}</p>
+                        )}
+                        {item.instructorFeedback && (
+                          <p className="mt-2 whitespace-pre-wrap text-xs leading-6 text-[var(--color-secondary)]">
+                            Giảng viên ghi chú: {item.instructorFeedback}
+                          </p>
+                        )}
+                        {item.code && (
+                          <pre className="mt-3 max-h-48 overflow-auto rounded-[var(--radius-control)] bg-[var(--color-page)] p-3 font-mono text-xs leading-5 text-[var(--color-secondary)]">{item.code}</pre>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </aside>
+      </div>
     </div>
   );
 }

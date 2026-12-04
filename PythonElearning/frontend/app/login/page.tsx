@@ -8,11 +8,8 @@ import { Input } from '@/components/ui/Input';
 
 export default function LoginPage() {
   const router = useRouter();
-  
-  // State quản lý UI chọn vai trò
-  const [activeRole, setActiveRole] = useState<'student' | 'teacher' | 'admin'>('student');
 
-  // State lưu dữ liệu nhập vào và trạng thái xử lý
+  const [activeRole, setActiveRole] = useState<'student' | 'teacher' | 'admin'>('student');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -24,14 +21,12 @@ export default function LoginPage() {
     admin: { label: 'Quản trị viên', emailPlaceholder: 'admin@pylearn.edu.vn' }
   };
 
-  // Hàm xử lý khi bấm Đăng nhập
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setMessage({ type: '', text: '' });
 
     try {
-      // Gọi API Backend
       const response = await fetch('http://localhost:5000/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -52,13 +47,11 @@ export default function LoginPage() {
           return;
         }
 
-        setMessage({ type: 'success', text: 'Đăng nhập thành công! Đang vào hệ thống...' });
-        
-        // LƯU TOKEN VÀ THÔNG TIN USER VÀO LOCAL STORAGE
+        setMessage({ type: 'success', text: 'Đăng nhập thành công, đang vào hệ thống...' });
+
         localStorage.setItem('token', data.token);
         localStorage.setItem('user', JSON.stringify(data.user));
 
-        // Chuyển đến khu vực phù hợp với vai trò sau 1 giây
         setTimeout(() => {
           if (normalizedRole.includes('admin') || normalizedRole.includes('quan tri vien')) {
             router.push('/admin/users');
@@ -79,41 +72,40 @@ export default function LoginPage() {
       }
     } catch (error) {
       console.error(error);
-      setMessage({ type: 'error', text: 'Không thể kết nối đến máy chủ!' });
+      setMessage({ type: 'error', text: 'Không thể kết nối đến máy chủ' });
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-[#F8FAFC] p-4 relative">
-      {/* Header Logo */}
-      <div className="flex flex-col items-center mb-8 text-center">
-        <div className="w-12 h-12 bg-indigo-600 rounded-full flex items-center justify-center mb-4 shadow-md overflow-hidden">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M12 2L2 7L12 12L22 7L12 2Z" fill="white"/>
-            <path d="M2 12L12 17L22 12" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-            <path d="M2 17L12 22L22 17" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--color-page)] p-4">
+      <div className="mb-8 flex flex-col items-center text-center">
+        <div className="mb-4 flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] bg-[var(--color-accent)]">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 2L2 7L12 12L22 7L12 2Z" fill="white" />
+            <path d="M2 12L12 17L22 12" stroke="white" strokeWidth="2" />
+            <path d="M2 17L12 22L22 17" stroke="white" strokeWidth="2" />
           </svg>
         </div>
-        <h1 className="text-2xl font-bold text-gray-900">PyLearn AI</h1>
-        <p className="text-sm text-gray-500 mt-1">Hệ thống E-learning Python với AI cá nhân hóa</p>
+        <h1 className="text-2xl font-medium text-[var(--color-ink)]">PyLearn AI</h1>
+        <p className="mt-1 text-sm text-[var(--color-muted)]">Học Python qua bài học, bài tập và quiz</p>
       </div>
 
-      {/* Login Card */}
-      <div className="bg-white p-8 rounded-3xl shadow-[0_2px_20px_rgb(0,0,0,0.04)] w-full max-w-md border border-gray-100">
-        
-        {/* Role Selector */}
+      <div className="w-full max-w-md rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-8 shadow-sm">
         <div className="mb-6">
-          <p className="text-[11px] font-bold text-indigo-600 uppercase tracking-wider mb-2">Demo — Chọn vai trò</p>
-          <div className="flex bg-slate-100 p-1.5 rounded-xl">
+          <p className="mb-2 text-sm font-medium text-[var(--color-secondary)]">Chọn vai trò</p>
+          <div className="flex rounded-[var(--radius-control)] bg-[var(--color-surface-hover)] p-1">
             {(Object.keys(roleConfig) as Array<keyof typeof roleConfig>).map((role) => (
-              <button 
+              <button
                 key={role}
                 type="button"
+                aria-pressed={activeRole === role}
                 onClick={() => setActiveRole(role)}
-                className={`flex-1 py-2 text-sm font-medium rounded-lg transition-all duration-200 ${
-                  activeRole === role ? 'bg-indigo-600 text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'
+                className={`flex-1 rounded-[var(--radius-control)] py-2 text-sm font-medium transition-colors ${
+                  activeRole === role
+                    ? 'bg-[var(--color-surface)] text-[var(--color-accent)] shadow-sm'
+                    : 'text-[var(--color-secondary)] hover:text-[var(--color-ink)]'
                 }`}
               >
                 {roleConfig[role].label}
@@ -122,56 +114,51 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {/* Form Đăng nhập - Đã bổ sung onSubmit */}
-        <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-          
-          {/* Thông báo lỗi/thành công */}
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           {message.text && (
-            <div className={`p-3 rounded-lg text-sm font-medium ${message.type === 'error' ? 'bg-red-50 text-red-600' : 'bg-green-50 text-green-600'}`}>
+            <div className={`rounded-[var(--radius-control)] p-3 text-sm font-medium ${
+              message.type === 'error' ? 'bg-red-50 text-red-700' : 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+            }`}>
               {message.text}
             </div>
           )}
 
-          <Input 
-            label="Email" 
-            type="email" 
+          <Input
+            label="Email"
+            type="email"
             placeholder={roleConfig[activeRole].emailPlaceholder}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
           />
-          
+
           <div className="flex flex-col gap-2">
-            <Input 
-              label="Mật khẩu" 
-              type="password" 
+            <Input
+              label="Mật khẩu"
+              type="password"
               placeholder="••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
             <div className="flex justify-end">
-              <Link href="/forgot-password" className="text-sm text-indigo-600 hover:text-indigo-700 font-medium">Quên mật khẩu?</Link>
+              <Link href="/forgot-password" className="text-sm font-medium text-[var(--color-accent)] hover:text-[var(--color-accent-hover)]">Quên mật khẩu</Link>
             </div>
           </div>
 
           <Button type="submit" fullWidth disabled={loading}>
-            {loading ? 'Đang kiểm tra...' : `Đăng nhập với tư cách ${roleConfig[activeRole].label}`}
+            {loading ? 'Đang kiểm tra...' : 'Đăng nhập'}
           </Button>
         </form>
 
-        <p className="text-center text-sm text-gray-600 mt-8">
-          Chưa có tài khoản? <Link href="/register" className="text-indigo-600 font-medium hover:underline">Đăng ký ngay</Link>
+        <p className="mt-6 text-center text-sm text-[var(--color-secondary)]">
+          Chưa có tài khoản? <Link href="/register" className="font-medium text-[var(--color-accent)] hover:text-[var(--color-accent-hover)]">Đăng ký</Link>
         </p>
       </div>
 
-      <p className="text-[12px] text-gray-400 mt-8">
-        Dữ liệu minh hoạ — Prototype nghiên cứu E-learning Python
+      <p className="mt-6 text-xs text-[var(--color-muted)]">
+        Dữ liệu minh hoạ — prototype nghiên cứu E-learning Python
       </p>
-
-      <div className="absolute bottom-6 right-6 w-10 h-10 bg-gray-900 rounded-full flex items-center justify-center text-white font-bold cursor-pointer hover:bg-gray-800 transition-colors shadow-lg">
-        ?
-      </div>
     </div>
   );
 }

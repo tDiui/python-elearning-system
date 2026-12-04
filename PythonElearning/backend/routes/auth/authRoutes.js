@@ -4,7 +4,7 @@ const { rateLimit } = require('express-rate-limit');
 const { register, login, getAccountProfile, updateAccountProfile, changePassword, forgotPassword, resetPassword } = require('../../controllers/auth/authController');
 const { verifyToken } = require('../../middlewares/authMiddleware');
 
-const forgotPasswordRateLimit = rateLimit({
+const authRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 5,
   standardHeaders: true,
@@ -15,11 +15,11 @@ const forgotPasswordRateLimit = rateLimit({
   }
 });
 
-router.post('/register', register);
-router.post('/login', login);
+router.post('/register', authRateLimit, register);
+router.post('/login', authRateLimit, login);
 router.get('/profile', verifyToken, getAccountProfile);
 router.put('/profile', verifyToken, updateAccountProfile);
 router.put('/password', verifyToken, changePassword);
-router.post('/forgot-password', forgotPasswordRateLimit, forgotPassword);
-router.post('/reset-password', resetPassword);
+router.post('/forgot-password', authRateLimit, forgotPassword);
+router.post('/reset-password', authRateLimit, resetPassword);
 module.exports = router;

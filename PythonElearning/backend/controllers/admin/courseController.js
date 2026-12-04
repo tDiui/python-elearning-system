@@ -1,4 +1,4 @@
-const { PrismaClient } = require('@prisma/client');
+const { PrismaClient, Prisma } = require('@prisma/client');
 
 const prisma = new PrismaClient();
 const courseStatuses = ['Draft', 'Pending', 'Published', 'Archived'];
@@ -61,6 +61,13 @@ const getManagementData = async (req, res) => {
       } : {})
     };
 
+    const completedEnrollmentRows = await prisma.$queryRaw(Prisma.sql`
+      SELECT [CourseID], COUNT(*) AS count
+      FROM [dbo].[Enrollments]
+      WHERE [Status] = N'Active' AND [CompletedAt] IS NOT NULL
+      GROUP BY [CourseID]
+    `);
+
     const [
       courses,
       categories,
@@ -91,11 +98,7 @@ const getManagementData = async (req, res) => {
       prisma.courses.count(),
       prisma.courses.groupBy({ by: ['Status'], _count: { _all: true } }),
       prisma.enrollments.count({ where: { Status: 'Active' } }),
-      prisma.enrollments.groupBy({
-        by: ['CourseID'],
-        where: { ProgressPercent: { gte: 100 } },
-        _count: { _all: true }
-      })
+      completedEnrollmentRows
     ]);
 
     const instructors = instructorCandidates
@@ -105,7 +108,7 @@ const getManagementData = async (req, res) => {
       statusCounts.map((item) => [item.Status, item._count._all])
     );
     const completedByCourseId = new Map(
-      completedEnrollments.map((item) => [item.CourseID, item._count._all])
+      completedEnrollments.map((item) => [Number(item.CourseID), Number(item.count)])
     );
 
     return res.json({

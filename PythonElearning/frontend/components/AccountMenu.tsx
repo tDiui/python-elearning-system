@@ -32,7 +32,7 @@ export default function AccountMenu({
   fullName,
   roleLabel,
   onProfileUpdated,
-  avatarClassName = 'bg-blue-100 text-blue-600',
+  avatarClassName = 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]',
   menuPlacement = 'bottom-end',
 }: AccountMenuProps) {
   const router = useRouter();
@@ -45,6 +45,7 @@ export default function AccountMenu({
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
   const [account, setAccount] = useState<Account | null>(null);
   const [form, setForm] = useState({ fullName: '', email: '' });
   const [passwordForm, setPasswordForm] = useState({
@@ -124,6 +125,7 @@ export default function AccountMenu({
     setEditing(true);
     setLoading(true);
     setError('');
+    setSuccessMessage('');
     try {
       const response = await fetch(API_ENDPOINT, {
         headers: { Authorization: `Bearer ${token}` },
@@ -152,6 +154,7 @@ export default function AccountMenu({
 
     setSaving(true);
     setError('');
+    setSuccessMessage('');
     try {
       const response = await fetch(API_ENDPOINT, {
         method: 'PUT',
@@ -209,6 +212,7 @@ export default function AccountMenu({
 
     setSaving(true);
     setError('');
+    setSuccessMessage('');
     try {
       const response = await fetch('http://localhost:5000/api/auth/password', {
         method: 'PUT',
@@ -227,8 +231,7 @@ export default function AccountMenu({
       }
 
       setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
-      setChangingPassword(false);
-      window.alert(payload.message || 'Đã đổi mật khẩu thành công.');
+      setSuccessMessage(payload.message || 'Đã đổi mật khẩu thành công.');
     } catch (requestError) {
       console.error('Lỗi đổi mật khẩu:', requestError);
       setError(requestError instanceof Error ? requestError.message : 'Không thể đổi mật khẩu.');
@@ -253,7 +256,7 @@ export default function AccountMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((isOpen) => !isOpen)}
-        className={`flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold uppercase shadow-sm transition hover:ring-2 hover:ring-blue-200 ${avatarClassName}`}
+        className={`flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] text-sm font-medium transition-opacity hover:opacity-90 ${avatarClassName}`}
       >
         {fullName?.trim().charAt(0) || 'U'}
       </button>
@@ -263,19 +266,19 @@ export default function AccountMenu({
           ref={menuRef}
           role="menu"
           style={menuStyle}
-          className="z-[100] w-64 overflow-hidden rounded-xl border border-gray-100 bg-white py-2 shadow-xl"
+          className="z-[100] w-64 overflow-hidden rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] py-2 shadow-sm"
         >
-          <div className="border-b border-gray-100 px-4 py-3">
-            <p className="truncate text-sm font-semibold text-gray-900">{fullName || 'Tài khoản'}</p>
-            <p className="mt-0.5 text-xs text-gray-500">{roleLabel}</p>
+          <div className="border-b border-[var(--color-line)] px-4 py-3">
+            <p className="truncate text-sm font-medium text-[var(--color-ink)]">{fullName || 'Tài khoản'}</p>
+            <p className="mt-1 text-xs text-[var(--color-muted)]">{roleLabel}</p>
           </div>
           <button
             type="button"
             role="menuitem"
             onClick={() => void openEditForm()}
-            className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-gray-700 transition hover:bg-gray-50"
+            className="flex w-full items-center gap-3 px-4 py-2 text-left text-sm text-[var(--color-secondary)] transition-colors hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-ink)]"
           >
-            <Pencil className="h-4 w-4 text-gray-400" />
+            <Pencil className="h-4 w-4 text-[var(--color-muted)]" strokeWidth={1.5} />
             Chỉnh sửa thông tin
           </button>
           <button
@@ -284,21 +287,22 @@ export default function AccountMenu({
             onClick={() => {
               setOpen(false);
               setError('');
+              setSuccessMessage('');
               setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
               setChangingPassword(true);
             }}
-            className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-gray-700 transition hover:bg-gray-50"
+            className="flex w-full items-center gap-3 px-4 py-2 text-left text-sm text-[var(--color-secondary)] transition-colors hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-ink)]"
           >
-            <KeyRound className="h-4 w-4 text-gray-400" />
+            <KeyRound className="h-4 w-4 text-[var(--color-muted)]" strokeWidth={1.5} />
             Đổi mật khẩu
           </button>
           <button
             type="button"
             role="menuitem"
             onClick={logout}
-            className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm font-medium text-red-600 transition hover:bg-red-50"
+            className="flex w-full items-center gap-3 px-4 py-2 text-left text-sm font-medium text-red-700 transition-colors hover:bg-red-50"
           >
-            <LogOut className="h-4 w-4" />
+            <LogOut className="h-4 w-4" strokeWidth={1.5} />
             Đăng xuất
           </button>
         </div>,
@@ -306,7 +310,7 @@ export default function AccountMenu({
       )}
 
       {(editing || changingPassword) && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-gray-900/40 p-4" onMouseDown={(event) => {
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[var(--color-ink)]/40 p-4" onMouseDown={(event) => {
           if (event.target === event.currentTarget) {
             setEditing(false);
             setChangingPassword(false);
@@ -316,18 +320,18 @@ export default function AccountMenu({
             role="dialog"
             aria-modal="true"
             aria-labelledby={changingPassword ? 'account-password-title' : 'account-edit-title'}
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+            className="w-full max-w-md rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-6 shadow-sm"
           >
             <div className="mb-5 flex items-start justify-between">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-50 text-blue-600">
-                  <UserRound className="h-5 w-5" />
+                <div className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-control)] bg-[var(--color-accent-soft)] text-[var(--color-accent)]">
+                  <UserRound className="h-5 w-5" strokeWidth={1.5} />
                 </div>
                 <div>
-                  <h2 id={changingPassword ? 'account-password-title' : 'account-edit-title'} className="font-bold text-gray-900">
+                  <h2 id={changingPassword ? 'account-password-title' : 'account-edit-title'} className="text-base font-medium text-[var(--color-ink)]">
                     {changingPassword ? 'Đổi mật khẩu' : 'Thông tin tài khoản'}
                   </h2>
-                  <p className="text-xs text-gray-500">
+                  <p className="mt-1 text-xs text-[var(--color-muted)]">
                     {changingPassword ? 'Xác nhận mật khẩu hiện tại để tiếp tục' : 'Cập nhật họ tên và email của bạn'}
                   </p>
                 </div>
@@ -339,18 +343,19 @@ export default function AccountMenu({
                   setEditing(false);
                   setChangingPassword(false);
                   setError('');
+                  setSuccessMessage('');
                 }}
-                className="rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                className="rounded-[var(--radius-control)] p-1.5 text-[var(--color-muted)] transition-colors hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-ink)]"
               >
-                <X className="h-5 w-5" />
+                <X className="h-5 w-5" strokeWidth={1.5} />
               </button>
             </div>
 
             {editing && loading ? (
-              <p className="py-8 text-center text-sm text-gray-500">Đang tải thông tin...</p>
+              <p className="py-8 text-center text-sm text-[var(--color-muted)]">Đang tải thông tin...</p>
             ) : changingPassword ? (
               <form onSubmit={changePassword} className="flex flex-col gap-4">
-                <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700">
+                <label className="flex flex-col gap-2 text-sm font-medium text-[var(--color-secondary)]">
                   Mật khẩu hiện tại
                   <input
                     required
@@ -358,10 +363,10 @@ export default function AccountMenu({
                     autoComplete="current-password"
                     value={passwordForm.currentPassword}
                     onChange={(event) => setPasswordForm((current) => ({ ...current, currentPassword: event.target.value }))}
-                    className="rounded-lg border border-gray-200 px-3 py-2.5 font-normal outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                    className="rounded-[var(--radius-control)] border border-[var(--color-line)] px-3 py-2 font-normal text-[var(--color-ink)] outline-none transition-colors focus:border-[var(--color-accent-line)] focus:ring-2 focus:ring-[var(--color-accent-line)]"
                   />
                 </label>
-                <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700">
+                <label className="flex flex-col gap-2 text-sm font-medium text-[var(--color-secondary)]">
                   Mật khẩu mới
                   <input
                     required
@@ -371,10 +376,10 @@ export default function AccountMenu({
                     autoComplete="new-password"
                     value={passwordForm.newPassword}
                     onChange={(event) => setPasswordForm((current) => ({ ...current, newPassword: event.target.value }))}
-                    className="rounded-lg border border-gray-200 px-3 py-2.5 font-normal outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                    className="rounded-[var(--radius-control)] border border-[var(--color-line)] px-3 py-2 font-normal text-[var(--color-ink)] outline-none transition-colors focus:border-[var(--color-accent-line)] focus:ring-2 focus:ring-[var(--color-accent-line)]"
                   />
                 </label>
-                <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700">
+                <label className="flex flex-col gap-2 text-sm font-medium text-[var(--color-secondary)]">
                   Xác nhận mật khẩu mới
                   <input
                     required
@@ -384,22 +389,26 @@ export default function AccountMenu({
                     autoComplete="new-password"
                     value={passwordForm.confirmPassword}
                     onChange={(event) => setPasswordForm((current) => ({ ...current, confirmPassword: event.target.value }))}
-                    className="rounded-lg border border-gray-200 px-3 py-2.5 font-normal outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                    className="rounded-[var(--radius-control)] border border-[var(--color-line)] px-3 py-2 font-normal text-[var(--color-ink)] outline-none transition-colors focus:border-[var(--color-accent-line)] focus:ring-2 focus:ring-[var(--color-accent-line)]"
                   />
                 </label>
-                {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+                {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+                {successMessage && <p role="status" className="rounded-[var(--radius-control)] bg-[var(--color-accent-soft)] px-3 py-2 text-sm text-[var(--color-accent)]">{successMessage}</p>}
                 <div className="mt-2 flex justify-end gap-3">
                   <button
                     type="button"
-                    onClick={() => setChangingPassword(false)}
-                    className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-50"
+                    onClick={() => {
+                      setChangingPassword(false);
+                      setSuccessMessage('');
+                    }}
+                    className="rounded-[var(--radius-control)] border border-[var(--color-line)] px-4 py-2 text-sm font-medium text-[var(--color-secondary)] hover:bg-[var(--color-surface-hover)]"
                   >
                     Hủy
                   </button>
                   <button
                     type="submit"
                     disabled={saving}
-                    className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex items-center gap-2 rounded-[var(--radius-control)] bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <KeyRound className="h-4 w-4" />
                     {saving ? 'Đang lưu...' : 'Đổi mật khẩu'}
@@ -408,17 +417,17 @@ export default function AccountMenu({
               </form>
             ) : (
               <form onSubmit={saveProfile} className="flex flex-col gap-4">
-                <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700">
+                <label className="flex flex-col gap-2 text-sm font-medium text-[var(--color-secondary)]">
                   Họ và tên
                   <input
                     required
                     maxLength={100}
                     value={form.fullName}
                     onChange={(event) => setForm((current) => ({ ...current, fullName: event.target.value }))}
-                    className="rounded-lg border border-gray-200 px-3 py-2.5 font-normal outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                    className="rounded-[var(--radius-control)] border border-[var(--color-line)] px-3 py-2 font-normal text-[var(--color-ink)] outline-none transition-colors focus:border-[var(--color-accent-line)] focus:ring-2 focus:ring-[var(--color-accent-line)]"
                   />
                 </label>
-                <label className="flex flex-col gap-1.5 text-sm font-medium text-gray-700">
+                <label className="flex flex-col gap-2 text-sm font-medium text-[var(--color-secondary)]">
                   Email
                   <input
                     required
@@ -426,27 +435,30 @@ export default function AccountMenu({
                     maxLength={150}
                     value={form.email}
                     onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))}
-                    className="rounded-lg border border-gray-200 px-3 py-2.5 font-normal outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                    className="rounded-[var(--radius-control)] border border-[var(--color-line)] px-3 py-2 font-normal text-[var(--color-ink)] outline-none transition-colors focus:border-[var(--color-accent-line)] focus:ring-2 focus:ring-[var(--color-accent-line)]"
                   />
                 </label>
                 {account?.studentId && (
-                  <p className="text-xs text-gray-500">
-                    Mã sinh viên: <span className="font-medium text-gray-700">{account.studentId}</span>
+                  <p className="text-xs text-[var(--color-muted)]">
+                    Mã sinh viên: <span className="font-medium text-[var(--color-secondary)]">{account.studentId}</span>
                   </p>
                 )}
-                {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+                {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
                 <div className="mt-2 flex justify-end gap-3">
                   <button
                     type="button"
-                    onClick={() => setEditing(false)}
-                    className="rounded-lg border border-gray-200 px-4 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-50"
+                    onClick={() => {
+                      setEditing(false);
+                      setSuccessMessage('');
+                    }}
+                    className="rounded-[var(--radius-control)] border border-[var(--color-line)] px-4 py-2 text-sm font-medium text-[var(--color-secondary)] hover:bg-[var(--color-surface-hover)]"
                   >
                     Hủy
                   </button>
                   <button
                     type="submit"
                     disabled={saving}
-                    className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                    className="inline-flex items-center gap-2 rounded-[var(--radius-control)] bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <Save className="h-4 w-4" />
                     {saving ? 'Đang lưu...' : 'Lưu thay đổi'}

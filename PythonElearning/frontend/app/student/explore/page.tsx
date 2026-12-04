@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { ArrowRight, Search, TerminalSquare, X } from 'lucide-react';
 
 interface Instructor {
   id: number;
@@ -74,136 +75,157 @@ export default function ExplorePage() {
   }, [search, categoryId, instructorId]);
 
   const getInitials = (name: string) => name.split(' ').map(part => part[0]).join('').substring(0, 2).toUpperCase();
-  const bgColors = ['bg-blue-500', 'bg-indigo-500', 'bg-purple-500', 'bg-cyan-500'];
 
   return (
-    <div className="min-h-screen bg-gray-50/50 p-8">
-      <div className="max-w-6xl mx-auto">
-        <div className="flex justify-between items-start mb-8">
-          <div>
-            <p className="text-xs font-bold text-blue-600 tracking-wider mb-2 uppercase">Khám phá • PyLearn AI</p>
-            <h1 className="text-3xl font-extrabold text-gray-900 mb-2">Tìm giảng viên, chọn khóa học phù hợp</h1>
-            <p className="text-sm text-gray-500">Khám phá chương trình Python và gửi đơn đăng ký trực tiếp đến giảng viên.</p>
-          </div>
-          <div className="bg-white border border-gray-200 px-4 py-2 rounded-xl text-sm font-medium text-gray-600 shadow-sm flex items-center gap-2">
-            <span>📚 {courses.length} khóa học</span>
-            <span className="text-gray-300">/</span>
-            <span>{instructors.length} giảng viên</span>
-          </div>
-        </div>
-
-        <div className="mb-10">
-          <div className="relative mb-4">
-            <span className="absolute left-4 top-3.5 text-gray-400">🔍</span>
-            <input
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Tìm tên giảng viên, khóa học, danh mục hoặc chủ đề..."
-              className="w-full bg-white border border-gray-200 rounded-xl pl-11 pr-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-sm"
-            />
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={() => setCategoryId(null)}
-              className={`px-4 py-1.5 text-sm font-bold rounded-lg ${categoryId === null ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'}`}
-            >
-              Tất cả
-            </button>
-            {categories.map(category => (
-              <button
-                key={category.CategoryID}
-                onClick={() => setCategoryId(category.CategoryID)}
-                className={`px-4 py-1.5 text-sm font-bold rounded-lg ${categoryId === category.CategoryID ? 'bg-blue-600 text-white' : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-50'}`}
-              >
-                {category.CategoryName}
-              </button>
-            ))}
-            {instructorId && (
-              <button
-                onClick={() => setInstructorId(null)}
-                className="px-4 py-1.5 bg-blue-50 text-blue-700 text-sm font-bold rounded-lg"
-              >
-                Xóa lọc giảng viên ×
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="mb-12">
-          <h2 className="text-xl font-bold text-gray-900 mb-1">Giảng viên</h2>
-          <p className="text-sm text-gray-500 mb-5">Chọn giảng viên để xem khóa học đang mở</p>
-          {loading ? (
-            <p className="py-8 text-center text-sm text-gray-500">Đang tải giảng viên...</p>
-          ) : instructors.length === 0 ? (
-            <p className="rounded-xl border border-gray-200 bg-white p-6 text-center text-sm text-gray-500">Chưa có giảng viên với khóa học đang mở.</p>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {instructors.map(instructor => (
-                <div key={instructor.id} className="bg-white border border-gray-200 rounded-2xl p-6 shadow-sm hover:shadow-md transition-shadow flex flex-col">
-                  <div className="flex items-center gap-4 mb-4">
-                    <div className="w-12 h-12 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-lg shadow-sm">
-                      {getInitials(instructor.name)}
-                    </div>
-                    <div>
-                      <h3 className="font-bold text-gray-900">{instructor.name}</h3>
-                      <p className="text-xs text-gray-500 font-medium">{instructor.title}</p>
-                    </div>
-                  </div>
-                  {instructor.description && <p className="text-sm text-gray-600 mb-6 flex-1">{instructor.description}</p>}
-                  <div className="flex justify-between items-center text-sm font-bold border-t border-gray-100 pt-4">
-                    <span className="text-blue-600">{instructor.courseCount} khóa học</span>
-                    <button
-                      onClick={() => {
-                        setInstructorId(instructor.id);
-                        document.getElementById('course-list')?.scrollIntoView({ behavior: 'smooth' });
-                      }}
-                      className="text-blue-600 hover:text-blue-800"
-                    >
-                      Xem khóa học ›
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
+    <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <div id="course-list" />
-          <h2 className="text-xl font-bold text-gray-900 mb-1">Khóa học đang mở</h2>
-          <p className="text-sm text-gray-500 mb-5">{courses.length} khóa học phù hợp</p>
-          {error && <p role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</p>}
-          {loading ? (
-            <p className="py-12 text-center text-sm text-gray-500">Đang tải khóa học...</p>
-          ) : courses.length === 0 ? (
-            <p className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">Không tìm thấy khóa học phù hợp.</p>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {courses.map((course, index) => (
-                <div key={course.id} className="border border-gray-200 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col group">
-                  <div className={`${bgColors[index % bgColors.length]} h-36 p-5 text-white flex flex-col justify-between relative overflow-hidden`}>
-                    <div className="absolute top-0 right-0 p-4 opacity-20 transform group-hover:scale-110 transition-transform text-6xl">💻</div>
-                    <span className="text-[10px] font-bold bg-white/20 backdrop-blur-sm px-2.5 py-1 rounded-full uppercase tracking-wider relative z-10">{course.category}</span>
-                    <h3 className="text-lg font-bold relative z-10 line-clamp-2">{course.title}</h3>
-                  </div>
-                  <div className="p-4 bg-white flex justify-between items-center flex-1">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="w-7 h-7 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center text-xs font-bold border border-blue-100 shrink-0">
-                        {getInitials(course.instructor)}
-                      </div>
-                      <span className="text-sm font-bold text-gray-700 truncate">{course.instructor}</span>
-                    </div>
-                    <Link href={`/student/explore/${course.id}`} className="ml-3 shrink-0 px-4 py-2 bg-blue-50 text-blue-600 text-sm font-bold rounded-lg hover:bg-blue-600 hover:text-white transition-colors">
-                      Chi tiết
-                    </Link>
-                  </div>
-                </div>
-              ))}
-            </div>
+          <p className="text-xs text-[var(--color-muted)]">Khám phá khóa học</p>
+          <h1 className="mt-2 text-2xl font-medium text-[var(--color-ink)]">Tìm giảng viên, chọn khóa học phù hợp</h1>
+          <p className="mt-2 text-sm text-[var(--color-secondary)]">
+            Khám phá chương trình Python và gửi đơn đăng ký trực tiếp đến giảng viên.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-4 py-2 text-xs tabular-nums text-[var(--color-secondary)]">
+          <span>{courses.length} khóa học</span>
+          <span className="text-[var(--color-muted)]">/</span>
+          <span>{instructors.length} giảng viên</span>
+        </div>
+      </div>
+
+      <div className="mt-8">
+        <div className="relative mb-4">
+          <Search size={18} strokeWidth={1.5} className="absolute left-4 top-3 text-[var(--color-muted)]" aria-hidden="true" />
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Tìm tên giảng viên, khóa học, danh mục hoặc chủ đề"
+            className="w-full rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] py-3 pl-11 pr-4 text-sm text-[var(--color-ink)] outline-none transition-colors placeholder:text-[var(--color-muted)] focus:border-[var(--color-accent)]"
+          />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setCategoryId(null)}
+            className={`rounded-[var(--radius-control)] px-4 py-1.5 text-sm transition-colors ${
+              categoryId === null
+                ? 'bg-[var(--color-accent)] text-white'
+                : 'border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-secondary)] hover:bg-[var(--color-surface-hover)]'
+            }`}
+          >
+            Tất cả
+          </button>
+          {categories.map(category => (
+            <button
+              key={category.CategoryID}
+              type="button"
+              onClick={() => setCategoryId(category.CategoryID)}
+              className={`rounded-[var(--radius-control)] px-4 py-1.5 text-sm transition-colors ${
+                categoryId === category.CategoryID
+                  ? 'bg-[var(--color-accent)] text-white'
+                  : 'border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-secondary)] hover:bg-[var(--color-surface-hover)]'
+              }`}
+            >
+              {category.CategoryName}
+            </button>
+          ))}
+          {instructorId && (
+            <button
+              type="button"
+              onClick={() => setInstructorId(null)}
+              className="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--color-accent-line)] bg-[var(--color-accent-soft)] px-4 py-1.5 text-sm text-[var(--color-accent)] transition-colors"
+            >
+              <X size={16} strokeWidth={1.5} aria-hidden="true" />
+              Bỏ lọc giảng viên
+            </button>
           )}
         </div>
       </div>
+
+      <section className="mt-10">
+        <h2 className="text-lg font-medium text-[var(--color-ink)]">Giảng viên</h2>
+        <p className="mt-1 text-sm text-[var(--color-muted)]">Chọn giảng viên để xem khóa học đang mở</p>
+        {loading ? (
+          <p className="py-8 text-center text-sm text-[var(--color-secondary)]">Đang tải giảng viên</p>
+        ) : instructors.length === 0 ? (
+          <p className="mt-4 rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-6 text-center text-sm text-[var(--color-secondary)]">
+            Chưa có giảng viên với khóa học đang mở.
+          </p>
+        ) : (
+          <div className="mt-4 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {instructors.map(instructor => (
+              <article key={instructor.id} className="flex flex-col rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-6 transition-colors">
+                <div className="mb-4 flex items-center gap-4">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-[var(--radius-control)] bg-[var(--color-accent-soft)] text-sm font-medium text-[var(--color-accent)]">
+                    {getInitials(instructor.name)}
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-medium text-[var(--color-ink)]">{instructor.name}</h3>
+                    <p className="text-xs text-[var(--color-muted)]">{instructor.title}</p>
+                  </div>
+                </div>
+                {instructor.description && <p className="mb-6 flex-1 text-sm leading-6 text-[var(--color-secondary)]">{instructor.description}</p>}
+                <div className="flex items-center justify-between border-t border-[var(--color-line)] pt-4 text-sm">
+                  <span className="tabular-nums text-[var(--color-secondary)]">{instructor.courseCount} khóa học</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInstructorId(instructor.id);
+                      document.getElementById('course-list')?.scrollIntoView({ behavior: 'smooth' });
+                    }}
+                    className="inline-flex items-center gap-1 text-[var(--color-accent)] transition-colors hover:text-[var(--color-accent-hover)]"
+                  >
+                    Xem khóa học
+                    <ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="mt-12">
+        <div id="course-list" />
+        <h2 className="text-lg font-medium text-[var(--color-ink)]">Khóa học đang mở</h2>
+        <p className="mt-1 text-sm tabular-nums text-[var(--color-muted)]">{courses.length} khóa học phù hợp</p>
+        {error && <p role="alert" className="mt-4 rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] p-4 text-sm text-[var(--color-secondary)]">{error}</p>}
+        {loading ? (
+          <p className="py-12 text-center text-sm text-[var(--color-secondary)]">Đang tải khóa học</p>
+        ) : courses.length === 0 ? (
+          <p className="mt-4 rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-8 text-center text-sm text-[var(--color-secondary)]">
+            Không tìm thấy khóa học phù hợp.
+          </p>
+        ) : (
+          <div className="mt-4 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {courses.map((course) => (
+              <article key={course.id} className="flex flex-col overflow-hidden rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)]">
+                <div className="flex h-32 flex-col justify-between bg-[var(--color-surface-hover)] p-5">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] px-2.5 py-1 text-xs text-[var(--color-secondary)]">
+                      {course.category}
+                    </span>
+                    <TerminalSquare size={18} strokeWidth={1.5} className="text-[var(--color-muted)]" aria-hidden="true" />
+                  </div>
+                  <h3 className="line-clamp-2 text-base font-medium text-[var(--color-ink)]">{course.title}</h3>
+                </div>
+                <div className="flex flex-1 items-center justify-between gap-3 p-4">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--color-line)] bg-[var(--color-surface-hover)] text-xs text-[var(--color-accent)]">
+                      {getInitials(course.instructor)}
+                    </div>
+                    <span className="truncate text-sm text-[var(--color-ink)]">{course.instructor}</span>
+                  </div>
+                  <Link href={`/student/explore/${course.id}`} className="shrink-0 rounded-[var(--radius-control)] border border-[var(--color-accent-line)] bg-[var(--color-accent-soft)] px-4 py-2 text-sm text-[var(--color-accent)] transition-colors hover:bg-[var(--color-accent)] hover:text-white">
+                    Chi tiết
+                  </Link>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

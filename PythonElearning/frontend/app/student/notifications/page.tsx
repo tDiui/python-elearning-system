@@ -1,305 +1,259 @@
 "use client";
 
-import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   Bell,
+  BellRing,
   BookOpen,
-  Brain,
   Check,
   CheckCheck,
-  ChevronRight,
-  Code2,
-  FileCheck2,
-  GraduationCap,
-  RefreshCw
+  CircleAlert,
+  ClipboardCheck,
+  FileText,
+  RefreshCw,
+  Trophy,
 } from 'lucide-react';
 
-type NotificationType = 'AI' | 'Quiz' | 'Lesson' | 'Exercise' | 'Course' | 'General' | null;
-type NotificationFilter = 'All' | 'AI' | 'Lesson' | 'Exercise';
-
-interface StudentNotification {
-  NotificationID: number;
-  Title: string;
-  Message: string;
-  IsRead: boolean;
-  CreatedAt: string;
-  NotificationType: NotificationType;
-  ActionLabel: string | null;
-  ActionUrl: string | null;
+interface Notification {
+  id: number;
+  title: string;
+  message: string;
+  type: 'system' | 'course' | 'quiz' | 'exercise' | 'achievement' | string;
+  isRead: boolean;
+  createdAt: string;
+  link: string | null;
 }
 
-const filters: { id: NotificationFilter; label: string }[] = [
-  { id: 'All', label: 'Tất cả' },
-  { id: 'AI', label: 'AI Updates' },
-  { id: 'Lesson', label: 'Bài học' },
-  { id: 'Exercise', label: 'Bài tập' }
-];
-
-const notificationStyles: Record<Exclude<NotificationType, null>, {
-  Icon: typeof Bell;
-  iconStyle: string;
-  badge: string;
-}> = {
-  AI: { Icon: Brain, iconStyle: 'bg-violet-100 text-violet-700', badge: 'bg-violet-100 text-violet-700' },
-  Quiz: { Icon: FileCheck2, iconStyle: 'bg-rose-100 text-rose-700', badge: 'bg-rose-100 text-rose-700' },
-  Lesson: { Icon: BookOpen, iconStyle: 'bg-emerald-100 text-emerald-700', badge: 'bg-emerald-100 text-emerald-700' },
-  Exercise: { Icon: Code2, iconStyle: 'bg-cyan-100 text-cyan-700', badge: 'bg-cyan-100 text-cyan-700' },
-  Course: { Icon: GraduationCap, iconStyle: 'bg-amber-100 text-amber-700', badge: 'bg-amber-100 text-amber-700' },
-  General: { Icon: Bell, iconStyle: 'bg-blue-100 text-blue-700', badge: 'bg-blue-100 text-blue-700' }
+const iconForType = (type: string) => {
+  if (type === 'course') return BookOpen;
+  if (type === 'quiz') return ClipboardCheck;
+  if (type === 'exercise') return FileText;
+  if (type === 'achievement') return Trophy;
+  if (type === 'system') return BellRing;
+  return CircleAlert;
 };
 
-function getTimeLabel(dateString: string) {
-  const createdAt = new Date(dateString);
-  if (Number.isNaN(createdAt.getTime())) return 'Thời gian không xác định';
-
-  const elapsedMs = Math.max(0, Date.now() - createdAt.getTime());
-  const minutes = Math.floor(elapsedMs / 60_000);
-  if (minutes < 1) return 'Vừa xong';
-  if (minutes < 60) return `${minutes} phút trước`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} giờ trước`;
-  const days = Math.floor(hours / 24);
-  if (days === 1) return 'Hôm qua';
-  if (days < 7) return `${days} ngày trước`;
-  return new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' }).format(createdAt);
-}
-
-function getFilterType(type: NotificationType): NotificationFilter {
-  if (type === 'AI' || type === 'Lesson') return type;
-  if (type === 'Quiz' || type === 'Exercise') return 'Exercise';
-  return 'All';
-}
-
 export default function StudentNotificationsPage() {
-  const [notifications, setNotifications] = useState<StudentNotification[]>([]);
-  const [filter, setFilter] = useState<NotificationFilter>('All');
+  const router = useRouter();
+  const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [markingId, setMarkingId] = useState<number | null>(null);
-  const [markingAll, setMarkingAll] = useState(false);
+  const [filter, setFilter] = useState<'all' | 'unread' | 'read' | 'course' | 'exercise' | 'quiz' | 'system'>('all');
 
-  const fetchNotifications = useCallback(async (showLoading = true) => {
-    if (showLoading) setLoading(true);
-    setError('');
-    try {
-      const token = localStorage.getItem('token');
-      if (!token) throw new Error('Vui lòng đăng nhập lại.');
-      const response = await fetch('http://localhost:5000/api/student/notifications', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      const payload = await response.json();
-      if (!response.ok || !payload.success) throw new Error(payload.message || 'Không thể tải thông báo.');
-      setNotifications(payload.data);
-    } catch (fetchError) {
-      console.error('Lỗi tải thông báo học viên:', fetchError);
-      setError(fetchError instanceof Error ? fetchError.message : 'Không thể tải thông báo.');
-    } finally {
-      if (showLoading) setLoading(false);
-    }
-  }, []);
+  const typeFilters = [
+    ['all', 'Tất cả'],
+    ['unread', 'Chưa đọc'],
+    ['read', 'Đã đọc'],
+    ['course', 'Học tập'],
+    ['exercise', 'Bài tập'],
+    ['quiz', 'Bài kiểm tra'],
+    ['system', 'Thông báo hệ thống'],
+  ] as const;
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    const fetchNotifications = async () => {
+      try {
+        const token = localStorage.getItem('token');
+        if (!token) {
+          router.push('/login');
+          return;
+        }
+
+        const response = await fetch('http://localhost:5000/api/student/notifications', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+          throw new Error(result.message || 'Không thể tải thông báo.');
+        }
+
+        setNotifications(result.data || []);
+      } catch (fetchError) {
+        console.error('Lỗi tải thông báo:', fetchError);
+        setError(fetchError instanceof Error ? fetchError.message : 'Không thể tải thông báo.');
+      } finally {
+        setLoading(false);
+      }
+    };
+
     void fetchNotifications();
-  }, [fetchNotifications]);
+  }, [router]);
 
-  const unreadCount = useMemo(
-    () => notifications.filter((notification) => !notification.IsRead).length,
-    [notifications]
-  );
-  const visibleNotifications = useMemo(
-    () => filter === 'All'
-      ? notifications
-      : notifications.filter((notification) => getFilterType(notification.NotificationType) === filter),
-    [filter, notifications]
-  );
+  const unreadCount = notifications.filter((item) => !item.isRead).length;
 
-  const publishUnreadCount = (count: number) => {
-    window.dispatchEvent(new CustomEvent('student-notifications-updated', {
-      detail: { unreadCount: count }
-    }));
-  };
-
-  const markAsRead = async (notificationId: number) => {
-    if (markingId !== null || markingAll) return;
-    setMarkingId(notificationId);
-    setError('');
-    try {
-      const token = localStorage.getItem('token');
-      if (!token) throw new Error('Vui lòng đăng nhập lại.');
-      const response = await fetch(`http://localhost:5000/api/student/notifications/${notificationId}/read`, {
-        method: 'PUT',
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      const payload = await response.json();
-      if (!response.ok || !payload.success) throw new Error(payload.message || 'Không thể cập nhật thông báo.');
-      setNotifications((current) => current.map((notification) => notification.NotificationID === notificationId
-        ? { ...notification, IsRead: true }
-        : notification));
-      publishUnreadCount(notifications.filter((notification) =>
-        notification.NotificationID !== notificationId && !notification.IsRead
-      ).length);
-    } catch (markError) {
-      console.error('Lỗi đánh dấu thông báo đã đọc:', markError);
-      setError(markError instanceof Error ? markError.message : 'Không thể cập nhật thông báo.');
-    } finally {
-      setMarkingId(null);
-    }
-  };
+  const visibleNotifications = useMemo(() => notifications.filter((item) => {
+    if (filter === 'unread') return !item.isRead;
+    if (filter === 'read') return item.isRead;
+    if (filter === 'course') return item.type === 'course';
+    if (filter === 'exercise') return item.type === 'exercise';
+    if (filter === 'quiz') return item.type === 'quiz';
+    if (filter === 'system') return item.type === 'system';
+    return true;
+  }), [filter, notifications]);
 
   const markAllAsRead = async () => {
-    if (unreadCount === 0 || markingAll || markingId !== null) return;
-    setMarkingAll(true);
-    setError('');
+    if (unreadCount === 0) return;
     try {
       const token = localStorage.getItem('token');
-      if (!token) throw new Error('Vui lòng đăng nhập lại.');
       const response = await fetch('http://localhost:5000/api/student/notifications/read-all', {
         method: 'PUT',
         headers: { Authorization: `Bearer ${token}` }
       });
-      const payload = await response.json();
-      if (!response.ok || !payload.success) throw new Error(payload.message || 'Không thể cập nhật thông báo.');
-      setNotifications((current) => current.map((notification) => ({ ...notification, IsRead: true })));
-      publishUnreadCount(0);
+      const result = await response.json();
+      if (response.ok && result.success) {
+        setNotifications((previous) => previous.map((item) => ({ ...item, isRead: true })));
+      }
     } catch (markError) {
-      console.error('Lỗi đánh dấu tất cả thông báo đã đọc:', markError);
-      setError(markError instanceof Error ? markError.message : 'Không thể cập nhật thông báo.');
-    } finally {
-      setMarkingAll(false);
+      console.error('Không thể đánh dấu tất cả thông báo là đã đọc:', markError);
     }
   };
 
+  const markAsRead = async (id: number) => {
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch(`http://localhost:5000/api/student/notifications/${id}/read`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const result = await response.json();
+      if (response.ok && result.success) {
+        setNotifications((previous) => previous.map((item) => (
+          item.id === id ? { ...item, isRead: true } : item
+        )));
+      }
+    } catch (markError) {
+      console.error('Không thể đánh dấu thông báo là đã đọc:', markError);
+    }
+  };
+
+  const handleClick = (item: Notification) => {
+    if (!item.isRead) void markAsRead(item.id);
+    if (item.link) router.push(item.link);
+  };
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center">
+        <span className="flex items-center gap-2 text-sm text-[var(--color-secondary)]">
+          <RefreshCw size={16} strokeWidth={1.5} className="animate-spin" aria-hidden="true" />
+          Đang tải thông báo
+        </span>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-4xl pb-12">
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="mb-2 text-xs font-bold uppercase tracking-[0.16em] text-blue-600">Cập nhật từ giảng viên</p>
-          <h1 className="flex items-center gap-3 text-3xl font-extrabold tracking-tight text-gray-900">
-            <Bell className="h-7 w-7 text-blue-600" /> Thông báo
-          </h1>
-          <p className="mt-2 text-sm text-gray-500">
-            {unreadCount} thông báo chưa đọc
+          <p className="text-xs text-[var(--color-muted)]">Cập nhật từ hệ thống</p>
+          <h1 className="mt-2 text-2xl font-medium text-[var(--color-ink)]">Thông báo</h1>
+          <p className="mt-2 text-sm text-[var(--color-secondary)]">
+            {unreadCount > 0 ? `${unreadCount} thông báo chưa đọc` : 'Bạn đã đọc tất cả thông báo'}
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          {unreadCount > 0 && (
-            <button
-              type="button"
-              onClick={() => void markAllAsRead()}
-              disabled={markingAll || markingId !== null}
-              className="inline-flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-60"
-            >
-              <CheckCheck className="h-4 w-4" />
-              {markingAll ? 'Đang cập nhật...' : 'Đánh dấu tất cả đã đọc'}
-            </button>
-          )}
+        {unreadCount > 0 && (
           <button
             type="button"
-            onClick={() => void fetchNotifications()}
-            disabled={loading}
-            className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-60"
+            onClick={() => void markAllAsRead()}
+            className="inline-flex items-center gap-2 self-start rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-4 py-2 text-sm text-[var(--color-secondary)] transition-colors hover:bg-[var(--color-surface-hover)]"
           >
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Làm mới
+            <CheckCheck size={16} strokeWidth={1.5} aria-hidden="true" />
+            Đánh dấu tất cả đã đọc
           </button>
-        </div>
-      </header>
-
-      {error && <div role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
-
-      <div role="tablist" aria-label="Lọc thông báo" className="mb-5 flex flex-wrap gap-2">
-        {filters.map((item) => {
-          const count = item.id === 'All'
-            ? unreadCount
-            : notifications.filter((notification) =>
-                !notification.IsRead && getFilterType(notification.NotificationType) === item.id
-              ).length;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={filter === item.id}
-              onClick={() => setFilter(item.id)}
-              className={`rounded-full px-4 py-2 text-sm font-semibold transition ${
-                filter === item.id
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'bg-white text-gray-600 hover:bg-blue-50 hover:text-blue-700'
-              }`}
-            >
-              {item.label}{item.id === 'All' && count > 0 ? ` ${count}` : ''}
-            </button>
-          );
-        })}
+        )}
       </div>
 
-      {loading ? (
-        <div className="flex min-h-48 items-center justify-center gap-2 text-sm text-gray-500">
-          <RefreshCw className="h-4 w-4 animate-spin" /> Đang tải thông báo...
-        </div>
-      ) : visibleNotifications.length === 0 ? (
-        <div className="rounded-2xl border border-gray-200 bg-white px-6 py-14 text-center">
-          <Bell className="mx-auto mb-3 h-10 w-10 text-gray-300" />
-          <h2 className="font-bold text-gray-900">{filter === 'All' ? 'Chưa có thông báo' : 'Không có thông báo trong mục này'}</h2>
-          <p className="mt-2 text-sm text-gray-500">
-            {filter === 'All' ? 'Thông báo từ giảng viên sẽ xuất hiện tại đây.' : 'Hãy chọn mục khác để xem thêm thông báo.'}
+      <div className="mb-5 flex flex-wrap gap-1 rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] p-1">
+        {typeFilters.map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => setFilter(value)}
+            className={`rounded-[var(--radius-control)] px-4 py-2 text-sm transition-colors ${
+              filter === value
+                ? 'bg-[var(--color-accent-soft)] text-[var(--color-accent)]'
+                : 'text-[var(--color-secondary)] hover:bg-[var(--color-surface-hover)]'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {error && (
+        <div role="alert" className="mb-5 rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] p-4 text-sm text-[var(--color-secondary)]">{error}</div>
+      )}
+
+      {visibleNotifications.length === 0 ? (
+        <div className="rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] px-6 py-14 text-center">
+          <Bell size={18} strokeWidth={1.5} className="mx-auto mb-4 text-[var(--color-muted)]" aria-hidden="true" />
+          <h2 className="text-base font-medium text-[var(--color-ink)]">
+            {filter === 'unread' ? 'Không có thông báo chưa đọc' : filter === 'read' ? 'Không có thông báo đã đọc' : 'Chưa có thông báo'}
+          </h2>
+          <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-[var(--color-secondary)]">
+            Thông báo về khóa học, bài tập và kết quả học tập sẽ xuất hiện tại đây.
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
-          {visibleNotifications.map((notification) => {
-            const style = notificationStyles[notification.NotificationType || 'General'];
-            const Icon = style.Icon;
+        <div className="flex flex-col gap-2">
+          {visibleNotifications.map((item) => {
+            const Icon = iconForType(item.type);
             return (
-              <article
-                key={notification.NotificationID}
-                className={`flex flex-col gap-4 rounded-2xl border p-4 transition-colors sm:flex-row sm:items-start sm:p-5 ${
-                  notification.IsRead ? 'border-gray-200 bg-white' : 'border-blue-200 bg-blue-50/50'
-                }`}
+              <div
+                key={item.id}
+                role="button"
+                tabIndex={0}
+                onClick={() => handleClick(item)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    handleClick(item);
+                  }
+                }}
+                className={`flex w-full items-start gap-4 rounded-[var(--radius-card)] border p-4 text-left transition-colors sm:p-5 ${
+                  item.isRead
+                    ? 'border-[var(--color-line)] bg-[var(--color-surface)]'
+                    : 'border-[var(--color-accent-line)] bg-[var(--color-accent-soft)]'
+                } hover:border-[var(--color-accent-line)]`}
               >
-                <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${style.iconStyle}`}>
-                  <Icon className="h-5 w-5" aria-hidden="true" />
+                <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-control)] ${
+                  item.isRead
+                    ? 'bg-[var(--color-surface-hover)] text-[var(--color-muted)]'
+                    : 'bg-[var(--color-surface)] text-[var(--color-accent)]'
+                }`}>
+                  <Icon size={18} strokeWidth={1.5} aria-hidden="true" />
                 </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-sm font-bold text-gray-900">{notification.Title}</h2>
-                    {!notification.IsRead && (
-                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${style.badge}`}>Mới</span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className={`text-sm ${item.isRead ? 'text-[var(--color-secondary)]' : 'font-medium text-[var(--color-ink)]'}`}>
+                      {item.title}
+                    </span>
+                    {!item.isRead && (
+                      <span className="h-2 w-2 rounded-full bg-[var(--color-accent)]" aria-label="Chưa đọc" />
                     )}
-                    {!notification.IsRead && <span className="h-2 w-2 rounded-full bg-blue-600" aria-label="Chưa đọc" />}
-                  </div>
-                  <p className="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-gray-600">{notification.Message}</p>
-                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-                    {notification.ActionLabel && notification.ActionUrl && (
-                      <Link
-                        href={notification.ActionUrl}
-                        className="inline-flex items-center gap-1 text-sm font-semibold text-blue-700 hover:text-blue-800 hover:underline"
-                      >
-                        {notification.ActionLabel} <ChevronRight className="h-4 w-4" />
-                      </Link>
-                    )}
-                    {!notification.IsRead && (
-                      <button
-                        type="button"
-                        disabled={markingId !== null || markingAll}
-                        onClick={() => void markAsRead(notification.NotificationID)}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500 hover:text-blue-700 disabled:opacity-60"
-                      >
-                        <Check className="h-3.5 w-3.5" />
-                        {markingId === notification.NotificationID ? 'Đang lưu...' : 'Đánh dấu đã đọc'}
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <time
-                  dateTime={notification.CreatedAt}
-                  title={new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(notification.CreatedAt))}
-                  className="shrink-0 text-xs text-gray-400 sm:pt-1"
-                >
-                  {getTimeLabel(notification.CreatedAt)}
-                </time>
-              </article>
+                  </span>
+                  <span className="mt-1 block text-sm leading-6 text-[var(--color-secondary)]">{item.message}</span>
+                  <span className="mt-2 block text-xs tabular-nums text-[var(--color-muted)]">
+                    {new Date(item.createdAt).toLocaleString('vi-VN')}
+                  </span>
+                </span>
+                {!item.isRead && (
+                  <button
+                    type="button"
+                    aria-label="Đánh dấu đã đọc"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void markAsRead(item.id);
+                    }}
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--color-muted)] transition-colors hover:bg-[var(--color-surface)] hover:text-[var(--color-accent)]"
+                  >
+                    <Check size={16} strokeWidth={1.5} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
             );
           })}
         </div>
