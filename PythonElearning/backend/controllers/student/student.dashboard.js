@@ -162,7 +162,7 @@ const getDashboardData = async (req, res) => {
       ? stats.reduce((sum, item) => sum + (Number(item.AverageScore) || 0), 0) / stats.length
       : 0;
     const scoredAttemptPercentages = testAttempts
-      .filter((attempt) => !['Pending', 'Draft'].includes(attempt.GradingStatus))
+      .filter((attempt) => !['Pending', 'PendingReview', 'Draft'].includes(attempt.GradingStatus))
       .map((attempt) => {
         const score = Number(attempt.TotalScore) || 0;
         const maximum = Number(attempt.Exercises.MaxScore) || 10;

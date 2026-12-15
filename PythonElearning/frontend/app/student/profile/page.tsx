@@ -247,7 +247,12 @@ export default function ProfilePage() {
 
         const nextUser = persistAccount(account);
         const completedExercises = dash.completedExercises || 0;
-        const avgScore = learning.avgScore ?? dash.avgScore ?? 0;
+        const gradedQuizPercentages = results
+          .filter((item) => item.type === 'Quiz' && item.percentage !== null)
+          .map((item) => Number(item.percentage) || 0);
+        const avgScore = gradedQuizPercentages.length > 0
+          ? gradedQuizPercentages.reduce((sum, val) => sum + val, 0) / gradedQuizPercentages.length
+          : (dash.avgScore ?? learning.avgScore ?? 0);
 
         setUser(nextUser);
         setRecentResults(results);
@@ -412,7 +417,7 @@ export default function ProfilePage() {
               <button
                 type="button"
                 onClick={() => setIsEditing(true)}
-                className="inline-flex items-center gap-2 self-start rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-4 py-2 text-sm text-[var(--color-secondary)] transition-colors hover:bg-[var(--color-surface-hover)]"
+                className="inline-flex shrink-0 whitespace-nowrap items-center gap-2 self-start rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-4 py-2 text-sm text-[var(--color-secondary)] transition-colors hover:bg-[var(--color-surface-hover)]"
               >
                 <Pencil size={16} strokeWidth={1.5} aria-hidden="true" />
                 Chỉnh sửa hồ sơ

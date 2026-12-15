@@ -418,41 +418,41 @@ export default function AdminCoursesPage() {
               <div className="px-6 py-12 text-center text-sm text-[var(--color-muted)]">{data?.courses.length ? 'Không tìm thấy khóa học phù hợp.' : 'Chưa có khóa học nào trong hệ thống.'}</div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[1000px] text-left text-sm">
+                <table className="w-full text-left text-sm">
                   <thead className="bg-[var(--color-surface-hover)] text-xs font-medium text-[var(--color-muted)]">
                     <tr>
-                      <th className="px-6 py-3 font-medium">Khóa học</th>
-                      <th className="px-4 py-3 font-medium">Danh mục</th>
-                      <th className="px-4 py-3 font-medium">Giảng viên</th>
-                      <th className="px-4 py-3 font-medium">Học viên</th>
-                      <th className="px-4 py-3 font-medium">Hoàn thành</th>
-                      <th className="px-4 py-3 font-medium">Trạng thái</th>
-                      <th className="px-4 py-3 font-medium">Ngày tạo</th>
+                      <th className="px-4 py-3 font-medium">Khóa học</th>
+                      <th className="px-3 py-3 font-medium">Danh mục</th>
+                      <th className="px-3 py-3 font-medium">Giảng viên</th>
+                      <th className="px-3 py-3 font-medium">Học viên</th>
+                      <th className="px-3 py-3 font-medium">Hoàn thành</th>
+                      <th className="px-3 py-3 font-medium">Trạng thái</th>
+                      <th className="px-3 py-3 font-medium">Ngày tạo</th>
                       <th className="px-4 py-3 text-right font-medium">Thao tác</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--color-line)]">
                     {visibleCourses.map((course) => (
                       <tr key={course.id} className="transition-colors hover:bg-[var(--color-surface-hover)]">
-                        <td className="px-6 py-4">
-                          <p className="max-w-[250px] truncate font-medium text-[var(--color-ink)]" title={course.title}>{course.title}</p>
+                        <td className="px-4 py-3.5">
+                          <p className="max-w-[200px] truncate font-medium text-[var(--color-ink)]" title={course.title}>{course.title}</p>
                           <p className="mt-1 text-xs text-[var(--color-muted)]">{course.chapterCount} chương</p>
                         </td>
-                        <td className="px-4 py-4 text-[var(--color-secondary)]">{course.category.name}</td>
-                        <td className="px-4 py-4">
-                          <p className="font-medium text-[var(--color-secondary)]">{course.instructor.fullName}</p>
-                          <p className="mt-0.5 text-xs text-[var(--color-muted)]">{course.instructor.email}</p>
+                        <td className="max-w-[140px] truncate px-3 py-3.5 text-[var(--color-secondary)]" title={course.category.name}>{course.category.name}</td>
+                        <td className="px-3 py-3.5">
+                          <p className="max-w-[150px] truncate font-medium text-[var(--color-secondary)]" title={course.instructor.fullName}>{course.instructor.fullName}</p>
+                          <p className="mt-0.5 max-w-[150px] truncate text-xs text-[var(--color-muted)]" title={course.instructor.email}>{course.instructor.email}</p>
                         </td>
-                        <td className="px-4 py-4 font-medium text-[var(--color-secondary)]">{course.studentCount.toLocaleString('vi-VN')}</td>
-                        <td className="px-4 py-4 font-medium text-[var(--color-secondary)]">{course.completedStudentCount.toLocaleString('vi-VN')}</td>
-                        <td className="px-4 py-4">
+                        <td className="whitespace-nowrap px-3 py-3.5 font-medium text-[var(--color-secondary)]">{course.studentCount.toLocaleString('vi-VN')}</td>
+                        <td className="whitespace-nowrap px-3 py-3.5 font-medium text-[var(--color-secondary)]">{course.completedStudentCount.toLocaleString('vi-VN')}</td>
+                        <td className="px-3 py-3.5">
                           <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-[var(--color-secondary)]">
-                            <span className={`h-1.5 w-1.5 rounded-full ${statusDot(course.status)}`} />
+                            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDot(course.status)}`} />
                             {courseStatusLabels[course.status]}
                           </span>
                         </td>
-                        <td className="whitespace-nowrap px-4 py-4 font-mono text-xs text-[var(--color-muted)]">{new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium' }).format(new Date(course.createdAt))}</td>
-                        <td className="px-4 py-4">
+                        <td className="whitespace-nowrap px-3 py-3.5 font-mono text-xs text-[var(--color-muted)]">{new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium' }).format(new Date(course.createdAt))}</td>
+                        <td className="whitespace-nowrap px-4 py-3.5">
                           <div className="flex justify-end gap-1">
                             {course.status === 'Pending' && (
                               <>

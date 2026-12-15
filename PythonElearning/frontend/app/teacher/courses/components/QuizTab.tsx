@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { ArrowLeft, Pencil, Trash2 } from 'lucide-react';
 import QuestionBankPanel, { type BankQuestion } from './QuestionBankPanel';
 
@@ -109,14 +109,15 @@ export default function QuizTab({ courseId, onAddQuiz }: QuizTabProps) {
   const [quizEditorError, setQuizEditorError] = useState('');
   const [noteSaved, setNoteSaved] = useState(false);
 
-  const fetchQuizzes = async () => {
+  const fetchQuizzes = useCallback(async () => {
     try {
       const token = localStorage.getItem('token');
-      const res = await fetch('http://localhost:5000/api/teacher/quizzes', { headers: { Authorization: `Bearer ${token}` } });
+      const query = courseId > 0 ? `?courseId=${courseId}` : '';
+      const res = await fetch(`http://localhost:5000/api/teacher/quizzes${query}`, { headers: { Authorization: `Bearer ${token}` } });
       const data = await res.json();
       if (data.success) setQuizzes(data.data);
     } catch (err) { console.error(err); } finally { setLoading(false); }
-  };
+  }, [courseId]);
 // Hàm xử lý xóa Quiz
   const handleDeleteQuiz = async (id: number, title: string) => {
     if (!window.confirm(`Bạn có chắc chắn muốn xóa bài kiểm tra "${title}" không?`)) return;
@@ -137,7 +138,7 @@ export default function QuizTab({ courseId, onAddQuiz }: QuizTabProps) {
     } catch (err) { console.error(err); }
   };
   // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { void fetchQuizzes(); }, []);
+  useEffect(() => { void fetchQuizzes(); }, [fetchQuizzes]);
 
   // Hàm gọi API cập nhật Quiz (Cả trạng thái, thời gian, và nội dung câu hỏi)
   const handleUpdateQuiz = async (

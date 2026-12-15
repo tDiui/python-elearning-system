@@ -25,6 +25,44 @@ interface Notification {
   link: string | null;
 }
 
+interface RawNotification {
+  id?: number;
+  NotificationID?: number;
+  title?: string;
+  Title?: string;
+  message?: string;
+  Message?: string;
+  type?: string;
+  NotificationType?: string | null;
+  isRead?: boolean;
+  IsRead?: boolean;
+  createdAt?: string;
+  CreatedAt?: string;
+  link?: string | null;
+  ActionUrl?: string | null;
+}
+
+const normalizeNotification = (raw: RawNotification, index: number): Notification => {
+  const rawType = String(raw.type ?? raw.NotificationType ?? 'system').trim().toLowerCase();
+  const mappedType = rawType === 'lesson' || rawType === 'general' || rawType === 'ai'
+    ? (rawType === 'general' ? 'system' : 'course')
+    : rawType;
+  return {
+    id: Number(raw.id ?? raw.NotificationID ?? index + 1),
+    title: String(raw.title ?? raw.Title ?? ''),
+    message: String(raw.message ?? raw.Message ?? ''),
+    type: mappedType,
+    isRead: Boolean(raw.isRead ?? raw.IsRead),
+    createdAt: String(raw.createdAt ?? raw.CreatedAt ?? ''),
+    link: (raw.link ?? raw.ActionUrl ?? null) || null,
+  };
+};
+
+const formatNotificationDate = (value: string) => {
+  if (!value) return '';
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? '' : parsed.toLocaleString('vi-VN');
+};
 const iconForType = (type: string) => {
   if (type === 'course') return BookOpen;
   if (type === 'quiz') return ClipboardCheck;
@@ -69,7 +107,13 @@ export default function StudentNotificationsPage() {
           throw new Error(result.message || 'Không thể tải thông báo.');
         }
 
-        setNotifications(result.data || []);
+        const mapped = Array.isArray(result.data)
+          ? (result.data as RawNotification[]).map(normalizeNotification)
+          : [];
+        setNotifications(mapped);
+        window.dispatchEvent(new CustomEvent('student-notifications-updated', {
+          detail: { unreadCount: mapped.filter((item) => !item.isRead).length }
+        }));
       } catch (fetchError) {
         console.error('Lỗi tải thông báo:', fetchError);
         setError(fetchError instanceof Error ? fetchError.message : 'Không thể tải thông báo.');
@@ -104,6 +148,7 @@ export default function StudentNotificationsPage() {
       const result = await response.json();
       if (response.ok && result.success) {
         setNotifications((previous) => previous.map((item) => ({ ...item, isRead: true })));
+        window.dispatchEvent(new CustomEvent('student-notifications-updated', { detail: { unreadCount: 0 } }));
       }
     } catch (markError) {
       console.error('Không thể đánh dấu tất cả thông báo là đã đọc:', markError);
@@ -119,9 +164,15 @@ export default function StudentNotificationsPage() {
       });
       const result = await response.json();
       if (response.ok && result.success) {
-        setNotifications((previous) => previous.map((item) => (
-          item.id === id ? { ...item, isRead: true } : item
-        )));
+        setNotifications((previous) => {
+          const next = previous.map((item) => (
+            item.id === id ? { ...item, isRead: true } : item
+          ));
+          window.dispatchEvent(new CustomEvent('student-notifications-updated', {
+            detail: { unreadCount: next.filter((item) => !item.isRead).length }
+          }));
+          return next;
+        });
       }
     } catch (markError) {
       console.error('Không thể đánh dấu thông báo là đã đọc:', markError);
@@ -204,50 +255,44 @@ export default function StudentNotificationsPage() {
             return (
               <div
                 key={item.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => handleClick(item)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault();
-                    handleClick(item);
-                  }
-                }}
                 className={`flex w-full items-start gap-4 rounded-[var(--radius-card)] border p-4 text-left transition-colors sm:p-5 ${
                   item.isRead
                     ? 'border-[var(--color-line)] bg-[var(--color-surface)]'
                     : 'border-[var(--color-accent-line)] bg-[var(--color-accent-soft)]'
                 } hover:border-[var(--color-accent-line)]`}
               >
-                <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-control)] ${
-                  item.isRead
-                    ? 'bg-[var(--color-surface-hover)] text-[var(--color-muted)]'
-                    : 'bg-[var(--color-surface)] text-[var(--color-accent)]'
-                }`}>
-                  <Icon size={18} strokeWidth={1.5} aria-hidden="true" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex flex-wrap items-center gap-2">
-                    <span className={`text-sm ${item.isRead ? 'text-[var(--color-secondary)]' : 'font-medium text-[var(--color-ink)]'}`}>
-                      {item.title}
+                <button
+                  type="button"
+                  onClick={() => handleClick(item)}
+                  className="flex min-w-0 flex-1 items-start gap-4 text-left"
+                >
+                  <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-control)] ${
+                    item.isRead
+                      ? 'bg-[var(--color-surface-hover)] text-[var(--color-muted)]'
+                      : 'bg-[var(--color-surface)] text-[var(--color-accent)]'
+                  }`}>
+                    <Icon size={18} strokeWidth={1.5} aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className={`text-sm ${item.isRead ? 'text-[var(--color-secondary)]' : 'font-medium text-[var(--color-ink)]'}`}>
+                        {item.title}
+                      </span>
+                      {!item.isRead && (
+                        <span className="h-2 w-2 rounded-full bg-[var(--color-accent)]" aria-label="Chưa đọc" />
+                      )}
                     </span>
-                    {!item.isRead && (
-                      <span className="h-2 w-2 rounded-full bg-[var(--color-accent)]" aria-label="Chưa đọc" />
-                    )}
+                    <span className="mt-1 block text-sm leading-6 text-[var(--color-secondary)]">{item.message}</span>
+                    <span className="mt-2 block text-xs tabular-nums text-[var(--color-muted)]">
+                      {formatNotificationDate(item.createdAt)}
+                    </span>
                   </span>
-                  <span className="mt-1 block text-sm leading-6 text-[var(--color-secondary)]">{item.message}</span>
-                  <span className="mt-2 block text-xs tabular-nums text-[var(--color-muted)]">
-                    {new Date(item.createdAt).toLocaleString('vi-VN')}
-                  </span>
-                </span>
+                </button>
                 {!item.isRead && (
                   <button
                     type="button"
                     aria-label="Đánh dấu đã đọc"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      void markAsRead(item.id);
-                    }}
+                    onClick={() => void markAsRead(item.id)}
                     className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--color-muted)] transition-colors hover:bg-[var(--color-surface)] hover:text-[var(--color-accent)]"
                   >
                     <Check size={16} strokeWidth={1.5} aria-hidden="true" />

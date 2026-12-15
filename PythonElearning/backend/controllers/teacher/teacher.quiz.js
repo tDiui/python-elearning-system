@@ -1,4 +1,6 @@
 const { prisma, Prisma } = require('./teacher.shared');
+const { syncCourseCompletion } = require('../../utils/courseCompletion');
+const { updateTopicProgress } = require('../../services/learningProgressService');
 
 const calculateScorePercentage = (score, maxScore) => {
   const scoreValue = Number(score);
@@ -306,7 +308,7 @@ const getEssayAttempts = async (req, res) => {
     const teacherId = req.user.userId;
     const attempts = await prisma.testAttempts.findMany({
       where: {
-        GradingStatus: { in: ['Pending', 'Draft'] },
+        GradingStatus: { in: ['Pending', 'PendingReview', 'Draft'] },
         Exercises: {
           Type: 'Quiz',
           Lessons: { Chapters: { Courses: { InstructorID: teacherId } } }
@@ -405,7 +407,7 @@ const gradeEssayAttempt = async (req, res) => {
     const attempt = await prisma.testAttempts.findFirst({
       where: {
         AttemptID: attemptId,
-        GradingStatus: { in: ['Pending', 'Draft'] },
+        GradingStatus: { in: ['Pending', 'PendingReview', 'Draft'] },
         Exercises: {
           Type: 'Quiz',
           Lessons: { Chapters: { Courses: { InstructorID: teacherId } } }
@@ -413,9 +415,17 @@ const gradeEssayAttempt = async (req, res) => {
         Submissions: { some: { TestQuestions: { QuestionType: 'essay' } } }
       },
       include: {
-        Exercises: { select: { MaxScore: true, QuizConfig: true } },
+        Exercises: {
+          select: {
+            Title: true,
+            TopicID: true,
+            MaxScore: true,
+            QuizConfig: true,
+            Lessons: { select: { Chapters: { select: { CourseID: true } } } }
+          }
+        },
         Submissions: {
-          include: { TestQuestions: { select: { QuestionType: true, Points: true } } }
+          include: { TestQuestions: { select: { QuestionType: true, Points: true, TopicID: true } } }
         }
       }
     });
@@ -479,6 +489,24 @@ const gradeEssayAttempt = async (req, res) => {
         ? Number(((earnedPoints / totalPossiblePoints) * maxScore).toFixed(2))
         : 0;
 
+      if (action === 'Published' && essaySubmissions.length > 0) {
+        const essayTopicId = attempt.Exercises.TopicID || essaySubmissions[0].TestQuestions.TopicID;
+        const essayPossible = essaySubmissions.reduce((s, item) => s + Number(item.TestQuestions.Points), 0);
+        const essayEarned = essaySubmissions.reduce((s, item) => s + Number(submittedGrades.get(item.SubmissionID) || 0), 0);
+        const essayCorrect = essaySubmissions.filter(
+          (item) => Number(submittedGrades.get(item.SubmissionID) || 0) >= Number(item.TestQuestions.Points) * 0.5
+        ).length;
+        if (essayTopicId && essayPossible > 0) {
+          await updateTopicProgress(tx, {
+            userId: attempt.UserID,
+            topicId: essayTopicId,
+            attempted: essaySubmissions.length,
+            correct: essayCorrect,
+            averageScore: (essayEarned / essayPossible) * 100
+          });
+        }
+      }
+
       return tx.testAttempts.update({
         where: { AttemptID: attemptId },
         data: {
@@ -489,6 +517,26 @@ const gradeEssayAttempt = async (req, res) => {
         select: { AttemptID: true, TotalScore: true, GradingStatus: true }
       });
     });
+
+    if (action === 'Published') {
+      const courseId = attempt.Exercises?.Lessons?.Chapters?.CourseID;
+      await prisma.notifications.create({
+        data: {
+          UserID: attempt.UserID,
+          Title: `Đã có điểm bài tự luận: ${attempt.Exercises?.Title || 'Bài kiểm tra'}`,
+          Message: `Giảng viên đã chấm xong bài làm của bạn (Điểm: ${Number(savedAttempt.TotalScore)}/${Number(attempt.Exercises?.MaxScore) || 10}).`,
+          NotificationType: 'Quiz',
+          ActionLabel: 'Xem kết quả',
+          ActionUrl: '/student/analytics'
+        }
+      }).catch((notifError) => console.error('Lỗi gửi thông báo chấm tự luận:', notifError));
+
+      if (courseId) {
+        await syncCourseCompletion(prisma, attempt.UserID, courseId).catch((compError) =>
+          console.error('Lỗi đồng bộ hoàn thành khóa học sau chấm tự luận:', compError)
+        );
+      }
+    }
 
     res.status(200).json({
       success: true,

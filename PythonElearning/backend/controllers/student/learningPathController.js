@@ -302,78 +302,80 @@ ${JSON.stringify(validExercises)}
         : {})
     });
 
-    if (!aiResult.success) {
-      return res.status(503).json({
-        success: false,
-        message: aiResult.errorMessage || 'Không thể kết nối dịch vụ AI, vui lòng thử lại sau.'
-      });
-    }
-
-    if (!Array.isArray(aiResult.parsedData?.recommendedItems)) {
-      return res.status(422).json({
-        success: false,
-        message: 'Kết quả AI không hợp lệ, hệ thống không thể tạo lộ trình.'
-      });
-    }
-
     let validItemsToInsert = [];
     let pathTitle = 'Lộ trình học tập cá nhân hóa';
-    if (typeof aiResult.parsedData.pathTitle === 'string' && aiResult.parsedData.pathTitle.trim()) {
-      pathTitle = aiResult.parsedData.pathTitle.trim().slice(0, 200);
-    }
-
-    const seenKeys = new Set();
-    let orderCounter = 1;
+    let usedFallback = false;
     let invalidItems = 0;
 
-    for (const item of aiResult.parsedData.recommendedItems) {
-      if (!item || typeof item !== 'object' || orderCounter > 6) continue;
-      const type = String(item.type || '').trim();
-      const targetId = Number(item.targetId);
-      const key = `${type}_${targetId}`;
-
-      if (!Number.isSafeInteger(targetId) || targetId <= 0 || seenKeys.has(key)) {
-        invalidItems += 1;
-        continue;
+    if (aiResult.success && Array.isArray(aiResult.parsedData?.recommendedItems)) {
+      if (typeof aiResult.parsedData.pathTitle === 'string' && aiResult.parsedData.pathTitle.trim()) {
+        pathTitle = aiResult.parsedData.pathTitle.trim().slice(0, 200);
       }
 
-      if (type === 'Lesson' && lessonMap.has(targetId)) {
-        const matchedLesson = lessonMap.get(targetId);
-        seenKeys.add(key);
-        validItemsToInsert.push({
-          TargetTopicID: matchedLesson.topicIds[0] || null,
-          TargetLessonID: matchedLesson.id,
-          TargetExerciseID: null,
-          RecommendationReason: typeof item.reason === 'string' && item.reason.trim()
-            ? item.reason.trim()
-            : `Ôn tập bài học: ${matchedLesson.title}`,
-          OrderIndex: orderCounter++
-        });
-      } else if (type === 'Exercise' && exerciseMap.has(targetId)) {
-        const matchedEx = exerciseMap.get(targetId);
-        seenKeys.add(key);
-        validItemsToInsert.push({
-          TargetTopicID: matchedEx.topicId || null,
-          TargetLessonID: matchedEx.lessonId || null,
-          TargetExerciseID: matchedEx.id,
-          RecommendationReason: typeof item.reason === 'string' && item.reason.trim()
-            ? item.reason.trim()
-            : `Thực hành bài tập: ${matchedEx.title}`,
-          OrderIndex: orderCounter++
-        });
-      } else {
-        invalidItems += 1;
+      const seenKeys = new Set();
+      let orderCounter = 1;
+
+      for (const item of aiResult.parsedData.recommendedItems) {
+        if (!item || typeof item !== 'object' || orderCounter > 6) continue;
+        const type = String(item.type || '').trim();
+        const targetId = Number(item.targetId);
+        const key = `${type}_${targetId}`;
+
+        if (!Number.isSafeInteger(targetId) || targetId <= 0 || seenKeys.has(key)) {
+          invalidItems += 1;
+          continue;
+        }
+
+        if (type === 'Lesson' && lessonMap.has(targetId)) {
+          const matchedLesson = lessonMap.get(targetId);
+          seenKeys.add(key);
+          validItemsToInsert.push({
+            TargetTopicID: matchedLesson.topicIds[0] || null,
+            TargetLessonID: matchedLesson.id,
+            TargetExerciseID: null,
+            RecommendationReason: typeof item.reason === 'string' && item.reason.trim()
+              ? item.reason.trim()
+              : `Ôn tập bài học: ${matchedLesson.title}`,
+            OrderIndex: orderCounter++
+          });
+        } else if (type === 'Exercise' && exerciseMap.has(targetId)) {
+          const matchedEx = exerciseMap.get(targetId);
+          seenKeys.add(key);
+          validItemsToInsert.push({
+            TargetTopicID: matchedEx.topicId || null,
+            TargetLessonID: matchedEx.lessonId || null,
+            TargetExerciseID: matchedEx.id,
+            RecommendationReason: typeof item.reason === 'string' && item.reason.trim()
+              ? item.reason.trim()
+              : `Thực hành bài tập: ${matchedEx.title}`,
+            OrderIndex: orderCounter++
+          });
+        } else {
+          invalidItems += 1;
+        }
       }
     }
 
     const minimumItemCount = Math.min(3, lessonMap.size + exerciseMap.size);
-    if (validItemsToInsert.length < minimumItemCount) {
-      return res.status(422).json({
-        success: false,
-        message: invalidItems > 0
-          ? 'Kết quả AI có nội dung không hợp lệ hoặc không tồn tại trong khóa học, hệ thống không thể tạo lộ trình.'
-          : 'Kết quả AI không hợp lệ, hệ thống không thể tạo lộ trình.'
-      });
+    if (!aiResult.success || validItemsToInsert.length < minimumItemCount) {
+      const fallbackItems = buildFallbackItems(weakTopics, validLessons, validExercises);
+      if (fallbackItems.length > 0) {
+        validItemsToInsert = fallbackItems;
+        usedFallback = true;
+        pathTitle = 'Lộ trình học tập cá nhân hóa';
+      } else if (!aiResult.success) {
+        return res.status(503).json({
+          success: false,
+          message: aiResult.errorMessage || 'Không thể kết nối dịch vụ AI, vui lòng thử lại sau.'
+        });
+      } else {
+        return res.status(422).json({
+          success: false,
+          message: invalidItems > 0
+            ? 'Kết quả AI có nội dung không hợp lệ hoặc không tồn tại trong khóa học, hệ thống không thể tạo lộ trình.'
+            : 'Kết quả AI không hợp lệ, hệ thống không thể tạo lộ trình.'
+        });
+      }
     }
 
     const persistenceResult = await prisma.$transaction(async (tx) => {
@@ -384,11 +386,13 @@ ${JSON.stringify(validExercises)}
           ModelName: aiResult.modelName,
           PromptText: promptText,
           RawAIResponse: aiResult.rawResponse,
-          PromptTokens: aiResult.promptTokens,
-          CompletionTokens: aiResult.completionTokens,
+          PromptTokens: aiResult.promptTokens ?? null,
+          CompletionTokens: aiResult.completionTokens ?? null,
           ProcessingTimeMs: aiResult.processingTimeMs,
-          Status: 'Success',
-          ErrorMessage: null
+          Status: usedFallback ? 'Fallback_Used' : 'Success',
+          ErrorMessage: usedFallback
+            ? (aiResult.errorMessage || 'Kết quả AI không hợp lệ, đã sử dụng lộ trình dự phòng.')
+            : null
         }
       });
 
@@ -420,11 +424,13 @@ ${JSON.stringify(validExercises)}
 
     return res.status(200).json({
       success: true,
-      message: 'Đã tạo lộ trình AI cá nhân hóa thành công!',
+      message: usedFallback
+        ? 'Dịch vụ AI tạm bận, hệ thống đã tạo lộ trình đề xuất dự phòng theo năng lực hiện tại!'
+        : 'Đã tạo lộ trình AI cá nhân hóa thành công!',
       data: {
         pathId: persistenceResult.path.PathID,
         title: persistenceResult.path.Title,
-        usedFallback: false,
+        usedFallback,
         itemsCount: persistenceResult.itemsCount
       }
     });

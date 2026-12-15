@@ -115,7 +115,7 @@ export default function StudentProgressPage() {
           </div>
           <div className="rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-page)] p-4">
             <p className="text-xs font-medium text-[var(--color-secondary)]">Hoạt động gần nhất</p>
-            <p className="mt-1 text-sm font-medium text-[var(--color-ink)]">
+            <p className="mt-1 break-words text-xs font-medium text-[var(--color-ink)] sm:text-sm">
               {progress.summary.lastActive ? new Date(progress.summary.lastActive).toLocaleString('vi-VN') : 'Chưa có hoạt động'}
             </p>
           </div>

@@ -119,10 +119,10 @@ const getTeacherExercises = async (req, res) => {
       if (!value) return [];
       try {
         const parsed = JSON.parse(value);
-        return Array.isArray(parsed) ? parsed : [];
+        return Array.isArray(parsed) ? parsed : [String(value).trim()].filter(Boolean);
       } catch (error) {
         if (!(error instanceof SyntaxError)) throw error;
-        return [];
+        return String(value).split('\n').map((s) => s.trim()).filter(Boolean);
       }
     };
 
@@ -232,7 +232,15 @@ const formatQuestionBankQuestion = (question) => {
     text: question.Content,
     points: Number(question.Points),
     explanation: question.Explanation || '',
-    ...(question.QuestionType === 'multipleChoice' ? { options: answerData.options || [] } : {}),
+    ...(question.QuestionType === 'multipleChoice'
+      ? {
+          options: (Array.isArray(answerData.options) ? answerData.options : []).map((opt, idx) =>
+            typeof opt === 'string'
+              ? { id: String(idx + 1), text: opt, isCorrect: answerData.correctAnswer === idx }
+              : opt
+          )
+        }
+      : {}),
     ...(['trueFalse', 'fillIn'].includes(question.QuestionType)
       ? { correctAnswer: answerData.correctAnswer }
       : {})

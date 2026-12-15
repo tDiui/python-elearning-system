@@ -67,6 +67,7 @@ const handleError = (res, error, defaultMessage) => {
 const getUsers = async (req, res) => {
   try {
     const search = String(req.query.search || '').trim();
+    const safeSearch = search.replace(/[\[%_]/g, '[$&]');
     const roleId = req.query.roleId ? parseRoleId(req.query.roleId) : null;
     const status = String(req.query.status || 'all');
     if (req.query.roleId && !roleId) {
@@ -79,12 +80,12 @@ const getUsers = async (req, res) => {
     const where = {
       ...(roleId ? { RoleID: roleId } : {}),
       ...(status === 'all' ? {} : { IsActive: status === 'active' }),
-      ...(search ? {
+      ...(safeSearch ? {
         OR: [
-          { FullName: { contains: search } },
-          { Email: { contains: search } },
-          { StudentID: { contains: search } },
-          { Roles: { RoleName: { contains: search } } }
+          { FullName: { contains: safeSearch } },
+          { Email: { contains: safeSearch } },
+          { StudentID: { contains: safeSearch } },
+          { Roles: { RoleName: { contains: safeSearch } } }
         ]
       } : {})
     };

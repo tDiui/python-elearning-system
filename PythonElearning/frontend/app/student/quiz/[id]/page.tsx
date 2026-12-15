@@ -169,6 +169,7 @@ export default function StudentQuizAttemptPage() {
   const [detailLoading, setDetailLoading] = useState(false);
   const [codeRuns, setCodeRuns] = useState<Record<string, CodeRunState>>({});
   const [attemptHistory, setAttemptHistory] = useState<QuizAttemptHistoryItem[]>([]);
+  const quizStartRef = useRef<number>(Date.now());
 
   const readAuthHeaders = useCallback(() => {
     const token = localStorage.getItem('token');
@@ -264,6 +265,7 @@ export default function StudentQuizAttemptPage() {
         setAnswers(initialAnswers);
 
         setQuiz(payload.data);
+        quizStartRef.current = Date.now();
         setCodeRuns({});
         if (payload.data.maxAttempts === 0 || payload.data.maxAttempts > 1) {
           void loadAttemptHistory();
@@ -388,7 +390,10 @@ export default function StudentQuizAttemptPage() {
         {
           method: 'POST',
           headers: { ...headers, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ answers: answersPayload }),
+          body: JSON.stringify({
+            answers: answersPayload,
+            timeSpentSeconds: Math.max(1, Math.floor((Date.now() - quizStartRef.current) / 1000)),
+          }),
         }
       );
 

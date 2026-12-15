@@ -16,8 +16,9 @@ const parseCourseId = (value) => {
 };
 
 const getDateRange = async (period) => {
-  const [clock] = await prisma.$queryRaw`SELECT SYSDATETIME() AS currentDateTime`;
-  const end = clock.currentDateTime;
+  const [clock] = await prisma.$queryRaw`SELECT SYSDATETIME() AS currentDateTime, SYSUTCDATETIME() AS utcDateTime`;
+  const end = new Date(clock.currentDateTime);
+  const dbOffsetMs = Math.round((end.getTime() - new Date(clock.utcDateTime).getTime()) / 60000) * 60000;
   const start = new Date(end);
 
   if (period === 'week') {
@@ -32,8 +33,12 @@ const getDateRange = async (period) => {
     start.setUTCHours(0, 0, 0, 0);
   }
 
-  return { start, end };
+  return { start, end, dbOffsetMs };
 };
+
+const toUtcIso = (naiveDbDate, dbOffsetMs) => (
+  naiveDbDate ? new Date(new Date(naiveDbDate).getTime() - dbOffsetMs) : null
+);
 
 const dateKey = (date, period) => {
   const year = date.getUTCFullYear();
@@ -79,7 +84,7 @@ const getAnalyticsDetails = async (req, res) => {
   try {
     const metric = String(req.query.metric || '');
     const page = Number(req.query.page || 1);
-    const pageSize = 25;
+    const pageSize = req.query.export === '1' ? 5000 : 25;
     const courseId = parseCourseId(req.query.courseId);
     const period = String(req.query.period || 'month');
 
@@ -94,8 +99,12 @@ const getAnalyticsDetails = async (req, res) => {
     }
 
     const skip = (page - 1) * pageSize;
-    const { start, end } = await getDateRange(period);
+    const { start, end, dbOffsetMs } = await getDateRange(period);
     const dateFilter = { gte: start, lte: end };
+    const utcDateFilter = {
+      gte: new Date(start.getTime() - dbOffsetMs),
+      lte: new Date(end.getTime() - dbOffsetMs)
+    };
     let columns;
     let items;
     let total;
@@ -125,7 +134,7 @@ const getAnalyticsDetails = async (req, res) => {
         email: user.Email,
         role: user.Roles.RoleName,
         status: user.IsActive ? 'Đang hoạt động' : 'Đã khóa',
-        createdAt: user.CreatedAt
+        createdAt: toUtcIso(user.CreatedAt, dbOffsetMs)
       }));
     } else if (metric === 'courses') {
       const where = courseId ? { CourseID: courseId } : {};
@@ -158,7 +167,7 @@ const getAnalyticsDetails = async (req, res) => {
         category: course.Categories.CategoryName,
         status: course.Status,
         students: course._count.Enrollments,
-        createdAt: course.CreatedAt
+        createdAt: toUtcIso(course.CreatedAt, dbOffsetMs)
       }));
     } else if (metric === 'enrollments') {
       const where = {
@@ -193,7 +202,7 @@ const getAnalyticsDetails = async (req, res) => {
         course: enrollment.Courses.Title,
         status: enrollment.Status,
         progress: Number(enrollment.ProgressPercent),
-        enrolledAt: enrollment.EnrolledAt
+        enrolledAt: toUtcIso(enrollment.EnrolledAt, dbOffsetMs)
       }));
     } else if (metric === 'activities') {
       const where = {
@@ -232,7 +241,7 @@ const getAnalyticsDetails = async (req, res) => {
         content: activity.Lessons?.Title || activity.Exercises?.Title || '',
         timeSpent: activity.TimeSpentSeconds,
         score: activity.Score === null ? '' : Number(activity.Score),
-        createdAt: activity.CreatedAt
+        createdAt: toUtcIso(activity.CreatedAt, dbOffsetMs)
       }));
     } else if (metric === 'quizzes') {
       const where = {
@@ -276,7 +285,7 @@ const getAnalyticsDetails = async (req, res) => {
       }));
     } else if (metric === 'quizAttempts') {
       const where = {
-        StartTime: dateFilter,
+        StartTime: utcDateFilter,
         Exercises: {
           Type: 'Quiz',
           ...(courseId ? { Lessons: { is: { Chapters: { CourseID: courseId } } } } : {})
@@ -356,7 +365,7 @@ const getAnalyticsDetails = async (req, res) => {
         model: path.AIGenerations.ModelName || '',
         generationStatus: path.AIGenerations.Status || '',
         processingTime: path.AIGenerations.ProcessingTimeMs ?? '',
-        createdAt: path.CreatedAt
+        createdAt: toUtcIso(path.CreatedAt, dbOffsetMs)
       }));
     }
 
@@ -385,8 +394,12 @@ const getAnalytics = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Khóa học lọc không hợp lệ.' });
     }
 
-    const { start, end } = await getDateRange(period);
+    const { start, end, dbOffsetMs } = await getDateRange(period);
     const dateFilter = { gte: start, lte: end };
+    const utcDateFilter = {
+      gte: new Date(start.getTime() - dbOffsetMs),
+      lte: new Date(end.getTime() - dbOffsetMs)
+    };
     const enrollmentWhere = {
       EnrolledAt: dateFilter,
       ...(courseId ? { CourseID: courseId } : {})
@@ -396,7 +409,7 @@ const getAnalytics = async (req, res) => {
       ...(courseId ? { CourseID: courseId } : {})
     };
     const quizAttemptWhere = {
-      StartTime: dateFilter,
+      StartTime: utcDateFilter,
       Exercises: {
         Type: 'Quiz',
         ...(courseId ? { Lessons: { is: { Chapters: { CourseID: courseId } } } } : {})
@@ -497,7 +510,16 @@ const getAnalytics = async (req, res) => {
     const bucketsByKey = new Map(trend.map((bucket) => [bucket.key, bucket]));
     addGroupedCounts(bucketsByKey, enrollmentTrend, 'EnrolledAt', 'enrollments', period);
     addGroupedCounts(bucketsByKey, activityTrend, 'CreatedAt', 'learningActivities', period);
-    addGroupedCounts(bucketsByKey, quizAttemptTrend, 'StartTime', 'quizAttempts', period);
+    addGroupedCounts(
+      bucketsByKey,
+      quizAttemptTrend.map((row) => ({
+        ...row,
+        StartTime: new Date(new Date(row.StartTime).getTime() + dbOffsetMs)
+      })),
+      'StartTime',
+      'quizAttempts',
+      period
+    );
     addGroupedCounts(bucketsByKey, aiRoadmapTrend, 'CreatedAt', 'aiRoadmaps', period);
 
     const selectedCourse = courseId ? courses.find((course) => course.CourseID === courseId) : null;
@@ -505,11 +527,20 @@ const getAnalytics = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Không tìm thấy khóa học được chọn.' });
     }
 
+    const runtimeTelemetry = req.app?.locals?.telemetry;
+    const totalRequests = runtimeTelemetry?.totalRequests || 0;
+    const avgResponseMs = totalRequests > 0
+      ? Math.round((runtimeTelemetry.totalDurationMs / totalRequests) * 10) / 10
+      : 0;
+
     return res.json({
       success: true,
       data: {
         period,
-        range: { start: start.toISOString(), end: end.toISOString() },
+        range: {
+          start: toUtcIso(start, dbOffsetMs).toISOString(),
+          end: toUtcIso(end, dbOffsetMs).toISOString()
+        },
         selectedCourseId: courseId,
         courses: courses.map((course) => ({ id: course.CourseID, title: course.Title })),
         summary: {
@@ -525,6 +556,13 @@ const getAnalytics = async (req, res) => {
           quizzes: quizCount,
           quizAttempts: quizAttemptCount,
           aiRoadmaps: aiRoadmapCount
+        },
+        telemetry: {
+          available: Boolean(runtimeTelemetry),
+          totalRequests,
+          avgResponseMs,
+          errorCount: runtimeTelemetry?.errorCount || 0,
+          startedAt: runtimeTelemetry?.startedAt || null
         },
         trend
       }

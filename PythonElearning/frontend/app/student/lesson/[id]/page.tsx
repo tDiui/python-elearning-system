@@ -489,7 +489,7 @@ export default function LessonPage({ params }: { params: Promise<{ id: string }>
       </aside>
 
       <div ref={contentScrollerRef} className="min-w-0 flex-1 xl:max-h-[80vh] xl:overflow-y-auto">
-        <div className="mx-auto max-w-3xl px-6 py-10 pb-16">
+        <div className="mx-auto max-w-4xl px-6 py-10 pb-16">
           {lessonAccessError && (
             <div role="status" className="mb-6 rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface-hover)] p-4 text-sm text-[var(--color-secondary)]">
               {lessonAccessError}

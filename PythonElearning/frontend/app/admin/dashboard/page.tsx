@@ -6,7 +6,9 @@ import {
   BookOpen,
   Bot,
   CheckCircle2,
+  Download,
   GraduationCap,
+  Printer,
   ShieldCheck,
   Users
 } from 'lucide-react';
@@ -33,6 +35,13 @@ type DashboardStats = {
   userActivityData: Array<{ key: string; name: string; actions: number }>;
   aiRequestsData: Array<{ time: string; reqs: number }>;
   activityLogs: Array<{ message: string; time: string }>;
+  telemetry?: {
+    pageViewsAvailable: boolean;
+    apiPerformanceAvailable: boolean;
+    totalRequests?: number;
+    avgResponseMs?: number;
+    errorCount?: number;
+  };
 };
 
 const cardClass = 'rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-6';
@@ -83,11 +92,73 @@ export default function AdminDashboard() {
     </div>
   );
 
+  const exportDashboardCsv = () => {
+    if (!stats) return;
+    const escapeCsv = (value: string | number | null | undefined) => {
+      const str = String(value ?? '');
+      const safe = /^[=+\-@]/.test(str) && Number.isNaN(Number(str)) ? `'${str}` : str;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+    const rows: Array<Array<string | number>> = [
+      ['BÁO CÁO TỔNG QUAN HỆ THỐNG PYLEARN AI'],
+      ['Tổng người dùng', stats.summary.totalUsers],
+      ['Học viên', stats.summary.students],
+      ['Giảng viên', stats.summary.instructors],
+      ['Khóa học', stats.summary.courses],
+      ['Lượt tạo AI tổng cộng', stats.summary.aiRequests],
+      ['Lượt tạo AI hôm nay', stats.summary.aiRequestsToday],
+      ['Thành thạo trung bình', `${stats.summary.avgMastery}%`],
+      ...(stats.telemetry?.pageViewsAvailable
+        ? [
+            ['Lượt truy cập API phiên hiện tại', stats.telemetry.totalRequests ?? 0],
+            ['Độ trễ API trung bình (ms)', stats.telemetry.avgResponseMs ?? 0],
+          ]
+        : []),
+      [],
+      ['HOẠT ĐỘNG HỌC TẬP 7 NGÀY QUA', 'Số hoạt động'],
+      ...stats.userActivityData.map((item) => [item.name, item.actions]),
+      [],
+      ['YÊU CẦU AI HÔM NAY THEO KHUNG GIỜ', 'Số yêu cầu'],
+      ...stats.aiRequestsData.map((item) => [item.time, item.reqs]),
+      [],
+      ['HOẠT ĐỘNG HỌC GẦN ĐÂY', 'Thời gian'],
+      ...stats.activityLogs.map((log) => [log.message, new Date(log.time).toLocaleString('vi-VN')]),
+    ];
+    const csv = '\uFEFF' + rows.map((row) => row.map(escapeCsv).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'bao-cao-tong-quan-he-thong.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="mx-auto flex max-w-[1400px] flex-col gap-6 pb-10">
-      <header>
-        <h1 className="text-2xl font-medium text-[var(--color-ink)]">Bảng điều khiển quản trị</h1>
-        <p className="mt-1 text-sm text-[var(--color-secondary)]">Tổng quan hệ thống PyLearn AI</p>
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-medium text-[var(--color-ink)]">Bảng điều khiển quản trị</h1>
+          <p className="mt-1 text-sm text-[var(--color-secondary)]">Tổng quan hệ thống PyLearn AI</p>
+        </div>
+        <div className="flex flex-wrap gap-2 print:hidden">
+          <button
+            type="button"
+            onClick={exportDashboardCsv}
+            className="inline-flex items-center justify-center gap-2 rounded-[var(--radius-control)] bg-[var(--color-accent)] px-3.5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[var(--color-accent-hover)]"
+          >
+            <Download size={16} strokeWidth={1.5} aria-hidden="true" />
+            Xuất CSV
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center justify-center gap-2 rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-3.5 py-2.5 text-sm font-medium text-[var(--color-ink)] transition-colors hover:bg-[var(--color-surface-hover)]"
+          >
+            <Printer size={16} strokeWidth={1.5} aria-hidden="true" />
+            Xuất PDF
+          </button>
+        </div>
       </header>
 
       <section aria-label="Tổng quan hệ thống" className="grid grid-cols-2 gap-4 lg:grid-cols-6">
@@ -177,7 +248,9 @@ export default function AdminDashboard() {
             Biểu đồ bên cạnh phản ánh hoạt động học tập được lưu trong hệ thống, không phải lượt xem trang.
           </p>
           <div className="mt-4 rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface-hover)] p-3 text-xs leading-5 text-[var(--color-secondary)]">
-            Chưa ghi nhận lượt xem trang và hiệu suất API. Phần ghi nhận chờ thống nhất thời hạn lưu dữ liệu.
+            {stats.telemetry?.pageViewsAvailable
+              ? `Phiên máy chủ hiện tại đã phục vụ ${(stats.telemetry.totalRequests ?? 0).toLocaleString('vi-VN')} lượt gọi API với thời gian phản hồi trung bình ${stats.telemetry.avgResponseMs ?? 0} ms.`
+              : 'Chưa ghi nhận lượt xem trang và hiệu suất API.'}
           </div>
           <div className="mt-6 border-t border-[var(--color-line)] pt-4">
             <p className="text-xs text-[var(--color-muted)]">Lượt tạo lộ trình AI hôm nay</p>

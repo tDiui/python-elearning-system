@@ -9,17 +9,21 @@ const normalizeText = (value = '') => String(value)
 
 const getAdminDashboard = async (req, res) => {
   try {
+    const [clock] = await prisma.$queryRaw`SELECT SYSDATETIME() AS localNow, SYSUTCDATETIME() AS utcNow`;
+    const localNow = new Date(clock.localNow);
+    const dbOffsetMs = Math.round((localNow.getTime() - new Date(clock.utcNow).getTime()) / 60000) * 60000;
+
     const activityDays = Array.from({ length: 7 }, (_, index) => {
-      const start = new Date();
-      start.setDate(start.getDate() - (6 - index));
-      start.setHours(0, 0, 0, 0);
+      const start = new Date(localNow);
+      start.setUTCDate(start.getUTCDate() - (6 - index));
+      start.setUTCHours(0, 0, 0, 0);
       const end = new Date(start);
-      end.setDate(end.getDate() + 1);
+      end.setUTCDate(end.getUTCDate() + 1);
       return {
         start,
         end,
-        key: `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`,
-        name: new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit' }).format(start)
+        key: `${start.getUTCFullYear()}-${String(start.getUTCMonth() + 1).padStart(2, '0')}-${String(start.getUTCDate()).padStart(2, '0')}`,
+        name: new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', timeZone: 'UTC' }).format(start)
       };
     });
     const [
@@ -40,11 +44,13 @@ const getAdminDashboard = async (req, res) => {
       }))
     ]);
 
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
+    const todayStart = new Date(localNow);
+    todayStart.setUTCHours(0, 0, 0, 0);
+    const todayEnd = new Date(todayStart);
+    todayEnd.setUTCDate(todayEnd.getUTCDate() + 1);
     const [todayGenerations, recentLogs] = await Promise.all([
       prisma.aIGenerations.findMany({
-        where: { GeneratedAt: { gte: todayStart } },
+        where: { GeneratedAt: { gte: todayStart, lt: todayEnd } },
         select: { GeneratedAt: true }
       }),
       prisma.learningActivities.findMany({
@@ -76,7 +82,8 @@ const getAdminDashboard = async (req, res) => {
 
     const hoursMap = { '6h': 0, '8h': 0, '10h': 0, '12h': 0, '14h': 0, '16h': 0, '18h': 0, '20h': 0, '22h': 0 };
     for (const generation of todayGenerations) {
-      const hour = new Date(generation.GeneratedAt).getHours();
+      // GeneratedAt uses SQL Server SYSDATETIME() stored in naive datetime2 -> UTC hour equals local wall-clock hour
+      const hour = new Date(generation.GeneratedAt).getUTCHours();
       const bucket = hour <= 6 ? '6h'
         : hour <= 8 ? '8h'
           : hour <= 10 ? '10h'
@@ -98,9 +105,15 @@ const getAdminDashboard = async (req, res) => {
       }
       return {
         message: `${log.Users?.FullName || 'Học viên'} ${actionDesc}`,
-        time: log.CreatedAt
+        time: new Date(new Date(log.CreatedAt).getTime() - dbOffsetMs)
       };
     });
+
+    const runtimeTelemetry = req.app?.locals?.telemetry;
+    const totalRequests = runtimeTelemetry?.totalRequests || 0;
+    const avgResponseMs = totalRequests > 0
+      ? Math.round((runtimeTelemetry.totalDurationMs / totalRequests) * 10) / 10
+      : 0;
 
     return res.status(200).json({
       success: true,
@@ -116,8 +129,12 @@ const getAdminDashboard = async (req, res) => {
         aiRequestsData: Object.keys(hoursMap).map((time) => ({ time, reqs: hoursMap[time] })),
         activityLogs,
         telemetry: {
-          pageViewsAvailable: false,
-          apiPerformanceAvailable: false
+          pageViewsAvailable: Boolean(runtimeTelemetry),
+          apiPerformanceAvailable: Boolean(runtimeTelemetry),
+          totalRequests,
+          avgResponseMs,
+          errorCount: runtimeTelemetry?.errorCount || 0,
+          startedAt: runtimeTelemetry?.startedAt || null
         }
       }
     });

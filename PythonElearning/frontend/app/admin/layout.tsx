@@ -64,8 +64,8 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="flex h-screen bg-[var(--color-page)]">
-      <aside className="z-10 flex w-64 shrink-0 flex-col justify-between border-r border-[var(--color-line)] bg-[var(--color-surface)]">
+    <div className="flex h-screen w-full bg-[var(--color-page)] print:block print:h-auto print:bg-white">
+      <aside className="z-10 flex w-64 shrink-0 flex-col justify-between border-r border-[var(--color-line)] bg-[var(--color-surface)] print:hidden">
         <div>
           <div className="flex h-16 items-center border-b border-[var(--color-line)] px-6">
             <div className="mr-3 flex h-8 w-8 items-center justify-center rounded-[var(--radius-control)] bg-[var(--color-admin)] text-sm font-medium text-white">
@@ -110,8 +110,8 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <header className="flex h-16 shrink-0 items-center justify-between border-b border-[var(--color-line)] bg-[var(--color-surface)] px-8">
+      <main className="flex min-w-0 flex-1 flex-col overflow-hidden print:block print:overflow-visible">
+        <header className="flex h-16 shrink-0 items-center justify-between border-b border-[var(--color-line)] bg-[var(--color-surface)] px-8 print:hidden">
           <p className="text-sm font-medium text-[var(--color-secondary)]">Quản trị hệ thống</p>
           <AccountMenu
             fullName={userName}
@@ -119,7 +119,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             avatarClassName="bg-[var(--color-admin)] text-white"
           />
         </header>
-        <div className="flex-1 overflow-y-auto bg-[var(--color-page)] p-8">{children}</div>
+        <div className="flex-1 overflow-y-auto bg-[var(--color-page)] p-8 print:overflow-visible print:bg-white print:p-0">{children}</div>
       </main>
     </div>
   );

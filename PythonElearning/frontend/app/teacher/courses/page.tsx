@@ -1469,6 +1469,7 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
           </div>
         ) : activeTab === 'quizzes' ? (
           <QuizTab
+            key={`quiz-${courseData?.id || 0}`}
             courseId={courseData?.id || 0}
             onAddQuiz={() => openModal('quiz', null, null)}
           />
@@ -1476,6 +1477,8 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
         ) : (
         
           <ExerciseTab 
+            key={`exercise-${courseData?.id || 0}`}
+            courseId={courseData?.id || 0}
             onAddExercise={() => openModal('exercise', null, null)} 
             filterDifficulty={filterDifficulty}
             setFilterDifficulty={setFilterDifficulty}

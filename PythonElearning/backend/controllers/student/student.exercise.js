@@ -1,3 +1,4 @@
+const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -336,6 +337,97 @@ const normalizePythonTestCase = (testCase) => {
   };
 };
 
+const PYTHON_SANDBOX_RUNNER = String.raw`import ast
+import builtins
+import sys
+
+ALLOWED_MODULES = {
+    'abc', 'array', 'bisect', 'calendar', 'cmath', 'collections',
+    'contextlib', 'copy', 'csv', 'dataclasses', 'datetime', 'decimal',
+    'difflib', 'enum', 'fractions', 'functools', 'graphlib', 'heapq',
+    'itertools', 'json', 'math', 'numbers', 'operator', 'pprint',
+    'random', 're', 'statistics', 'string', 'textwrap', 'typing',
+    'unicodedata'
+}
+BANNED_CALLS = {'open', 'eval', 'exec', 'compile', '__import__', 'breakpoint', 'help'}
+BANNED_ATTRS = {
+    '__subclasses__', '__bases__', '__mro__', '__globals__', '__builtins__',
+    '__code__', '__closure__', '__func__', '__self__', '__loader__',
+    '__spec__', '__file__', '__path__', '__import__'
+}
+
+def _load_and_verify(script_path):
+    with builtins.open(script_path, 'r', encoding='utf-8') as f:
+        source = f.read()
+    tree = ast.parse(source, filename='script.py')
+    used_modules = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                root = alias.name.split('.')[0]
+                if root not in ALLOWED_MODULES:
+                    raise PermissionError(f"Module '{root}' is not allowed")
+                used_modules.add(alias.name)
+        elif isinstance(node, ast.ImportFrom):
+            root = (node.module or '').split('.')[0]
+            if node.level > 0 or root not in ALLOWED_MODULES:
+                raise PermissionError(f"Module '{node.module}' is not allowed")
+            used_modules.add(node.module)
+        elif isinstance(node, ast.Name) and node.id in BANNED_CALLS:
+            raise PermissionError(f"Builtin '{node.id}' is not allowed")
+        elif isinstance(node, ast.Attribute) and node.attr in BANNED_ATTRS:
+            raise PermissionError(f"Attribute '{node.attr}' is not allowed")
+    for mod in used_modules:
+        builtins.__import__(mod)
+    return builtins.compile(tree, 'script.py', 'exec')
+
+def _main():
+    script_path = sys.argv[1]
+    code_obj = _load_and_verify(script_path)
+    orig_import = builtins.__import__
+
+    def _safe_import(name, globals=None, locals=None, fromlist=(), level=0):
+        root = name.split('.')[0]
+        if level > 0 or root not in ALLOWED_MODULES:
+            raise PermissionError(f"Module '{name}' is not allowed")
+        return orig_import(name, globals, locals, fromlist, level)
+
+    safe_builtins = dict(builtins.__dict__)
+    for banned in ('open', 'eval', 'exec', 'compile', 'breakpoint', 'help'):
+        safe_builtins.pop(banned, None)
+    safe_builtins['__import__'] = _safe_import
+
+    sys.setrecursionlimit(500)
+    exec_fn = builtins.exec
+    state = {'entered': False}
+    blocked_prefixes = (
+        'os.', 'subprocess.', 'socket.', 'urllib.', 'http.', 'ftplib.',
+        'smtplib.', 'poplib.', 'imaplib.', 'telnetlib.', 'ctypes.',
+        'winreg.', 'msvcrt.', 'shutil.', 'tempfile.', 'glob.', 'pty.',
+        'mmap.', 'sqlite3.', 'webbrowser.'
+    )
+    blocked_exact = {
+        'open', 'compile', 'eval', 'breakpoint',
+        'sys._getframe', 'sys._current_frames', 'sys.addaudithook'
+    }
+
+    def _audit_hook(event, args):
+        if event == 'exec':
+            if not state['entered'] and args and args[0] is code_obj:
+                state['entered'] = True
+                return
+            raise PermissionError('Dynamic code execution is blocked')
+        if event in blocked_exact or event.startswith(blocked_prefixes):
+            raise PermissionError(f'Blocked operation: {event}')
+
+    safe_globals = {'__name__': '__main__', '__builtins__': safe_builtins}
+    sys.addaudithook(_audit_hook)
+    exec_fn(code_obj, safe_globals)
+
+if __name__ == '__main__':
+    _main()
+`;
+
 const runPythonTests = async (code, testCases) => {
   const normalizedTestCases = (Array.isArray(testCases) ? testCases : []).map(normalizePythonTestCase);
   const validation = validatePythonExecutionPayload(code, normalizedTestCases);
@@ -343,28 +435,44 @@ const runPythonTests = async (code, testCases) => {
     throw Object.assign(new Error(validation.message), { statusCode: 400 });
   }
 
-  const baseTempDir = path.join(__dirname, '../../../temp');
-  await fs.promises.mkdir(baseTempDir, { recursive: true });
-  const tempDir = await fs.promises.mkdtemp(path.join(baseTempDir, 'python-run-'));
+  const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'pylearn-python-run-'));
   const filePath = path.join(tempDir, 'script.py');
+  const runnerPath = path.join(tempDir, 'runner.py');
 
   try {
     await fs.promises.writeFile(filePath, code, 'utf8');
+    await fs.promises.writeFile(runnerPath, PYTHON_SANDBOX_RUNNER, 'utf8');
     const results = [];
 
     for (const tc of normalizedTestCases) {
       const result = await new Promise((resolve) => {
         let settled = false;
+        let pendingPayload = null;
+        let closed = false;
         let output = '';
         let error = '';
         let outputLimitExceeded = false;
         let pythonProcess = null;
+        let closeFallbackTimer = null;
 
-        const finish = (payload) => {
+        const finalizeResolve = () => {
+          if (!pendingPayload) return;
+          const payload = pendingPayload;
+          pendingPayload = null;
+          if (closeFallbackTimer) clearTimeout(closeFallbackTimer);
+          resolve(payload);
+        };
+
+        const finish = (payload, waitForClose = false) => {
           if (settled) return;
           settled = true;
           clearTimeout(timeout);
-          resolve(payload);
+          pendingPayload = payload;
+          if (!waitForClose || closed || !pythonProcess) {
+            finalizeResolve();
+          } else {
+            closeFallbackTimer = setTimeout(finalizeResolve, 300);
+          }
         };
 
         const killProcessTree = () => {
@@ -385,12 +493,12 @@ const runPythonTests = async (code, testCases) => {
 
         const appendOutput = (chunk, target) => {
           if (settled || outputLimitExceeded) return;
-          const text = chunk.toString();
+          const text = typeof chunk === 'string' ? chunk : chunk.toString('utf8');
           const nextLength = output.length + error.length + text.length;
           if (nextLength > MAX_PYTHON_OUTPUT_LENGTH) {
             outputLimitExceeded = true;
             killProcessTree();
-            finish({ status: 'Error', actual: `Output vượt quá ${MAX_PYTHON_OUTPUT_LENGTH.toLocaleString('vi-VN')} ký tự.`, passed: false });
+            finish({ status: 'Error', actual: `Output vượt quá ${MAX_PYTHON_OUTPUT_LENGTH.toLocaleString('vi-VN')} ký tự.`, passed: false }, true);
             return;
           }
           if (target === 'stdout') output += text;
@@ -398,7 +506,8 @@ const runPythonTests = async (code, testCases) => {
         };
 
         try {
-          pythonProcess = spawn('python', [filePath], {
+          // -I ignores PYTHON* env vars, so pass -X utf8 explicitly for Vietnamese UTF-8 I/O on Windows
+          pythonProcess = spawn('python', ['-I', '-X', 'utf8', runnerPath, filePath], {
             cwd: tempDir,
             windowsHide: true,
             env: {
@@ -411,32 +520,40 @@ const runPythonTests = async (code, testCases) => {
             stdio: ['pipe', 'pipe', 'pipe']
           });
         } catch {
+          closed = true;
           finish({ status: 'Error', actual: 'Không thể khởi chạy trình thực thi Python.', passed: false });
           return;
         }
 
         const timeout = setTimeout(() => {
           killProcessTree();
-          finish({ status: 'Error', actual: 'Timeout: Chạy quá 3 giây', passed: false });
+          finish({ status: 'Error', actual: 'Timeout: Chạy quá 3 giây', passed: false }, true);
         }, 3000);
 
         pythonProcess.on('error', () => {
+          closed = true;
           killProcessTree();
           finish({ status: 'Error', actual: 'Không thể khởi chạy trình thực thi Python.', passed: false });
         });
 
         if (tc.input) {
           try {
-            pythonProcess.stdin.write(tc.input + '\n');
+            pythonProcess.stdin.write(tc.input + '\n', 'utf8');
           } catch {}
         }
         try { pythonProcess.stdin.end(); } catch {}
 
+        pythonProcess.stdout.setEncoding('utf8');
+        pythonProcess.stderr.setEncoding('utf8');
         pythonProcess.stdout.on('data', (data) => appendOutput(data, 'stdout'));
         pythonProcess.stderr.on('data', (data) => appendOutput(data, 'stderr'));
 
         pythonProcess.on('close', (code, signal) => {
-          if (settled) return;
+          closed = true;
+          if (settled) {
+            finalizeResolve();
+            return;
+          }
           if (outputLimitExceeded) {
             finish({ status: 'Error', actual: `Output vượt quá ${MAX_PYTHON_OUTPUT_LENGTH.toLocaleString('vi-VN')} ký tự.`, passed: false });
             return;
@@ -461,7 +578,7 @@ const runPythonTests = async (code, testCases) => {
 
     return results;
   } finally {
-    await fs.promises.rm(tempDir, { recursive: true, force: true });
+    await fs.promises.rm(tempDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }).catch(() => {});
   }
 };
 
@@ -501,7 +618,8 @@ const submitExercise = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Lỗi xác thực: Không tìm thấy ID học viên.' });
     }
 
-    const { exerciseId, courseId, code, answers } = req.body;
+    const { exerciseId, courseId, code, answers, timeSpentSeconds } = req.body;
+    const safeSeconds = Math.min(7200, Math.max(0, Math.round(Number(timeSpentSeconds) || 0)));
 
     if (
       !Number.isSafeInteger(Number(exerciseId)) ||
@@ -663,17 +781,16 @@ const submitExercise = async (req, res) => {
     let validTopicId = exercise?.TopicID;
     
     if (!validTopicId) {
-      // Tìm thử xem có Topic nào trong DB không
+      const chapterTopicName = (exercise?.Lessons?.Chapters?.Title || "General Programming (Auto-generated)").slice(0, 150);
       let fallbackTopic = await prisma.knowledgeTopics.findFirst({
-         where: { CourseID: cIdInt } // Ưu tiên tìm Topic của khóa học hiện tại
+         where: { CourseID: cIdInt, TopicName: chapterTopicName }
       });
 
-      // NẾU KHÔNG CÓ TOPIC NÀO TRONG DATABASE -> TỰ TẠO 1 TOPIC MỚI
       if (!fallbackTopic) {
          fallbackTopic = await prisma.knowledgeTopics.create({
             data: {
                CourseID: cIdInt,
-               TopicName: (exercise?.Lessons?.Chapters?.Title || "General Programming (Auto-generated)").slice(0, 150),
+               TopicName: chapterTopicName,
                Description: exercise?.Lessons?.Title || "Chủ đề tự động tạo cho các bài tập thực hành Code."
             }
          });
@@ -684,13 +801,14 @@ const submitExercise = async (req, res) => {
     // 4. TRANSACTION GHI DỮ LIỆU
     const result = await prisma.$transaction(async (prisma) => {
       const submittedAt = new Date();
+      const startedAt = new Date(submittedAt.getTime() - safeSeconds * 1000);
       
       // BƯỚC 1: Tạo TestAttempt
       const attempt = await prisma.testAttempts.create({
         data: {
           UserID: studentId,
           ExerciseID: exIdInt,
-          StartTime: submittedAt,
+          StartTime: startedAt,
           EndTime: submittedAt,
           TotalScore: scoreEarned
         }
@@ -723,17 +841,16 @@ const submitExercise = async (req, res) => {
         }
       });
 
-      // BƯỚC 4: Ghi nhận hoạt động vào LearningActivities
+      // BƯỚC 4: Ghi nhận hoạt động vào LearningActivities (để trống CreatedAt để đồng nhất DEFAULT sysdatetime())
       await prisma.learningActivities.create({
         data: {
           UserID: studentId,
           CourseID: cIdInt,
           ExerciseID: exIdInt,
           ActionType: 'Submit Code',
-          TimeSpentSeconds: 0,
+          TimeSpentSeconds: safeSeconds,
           Score: scoreEarned,
-          IsCompleted: verifiedPassed,
-          CreatedAt: submittedAt
+          IsCompleted: verifiedPassed
         }
       });
 
@@ -802,6 +919,7 @@ module.exports = {
   saveExerciseCodeDraft,
   cleanupExerciseCodeDrafts,
   getExerciseCodeDraft,
+  runPythonTests,
   executeCode,
   submitExercise
 };

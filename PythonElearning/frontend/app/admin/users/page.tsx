@@ -37,6 +37,13 @@ const normalizeRole = (role: string) => role
   .normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '');
 const isStudentRoleName = (roleName: string) => ['student', 'sinh vien'].includes(normalizeRole(roleName));
+const formatRoleLabel = (roleName: string) => {
+  const norm = normalizeRole(roleName);
+  if (['student', 'sinh vien'].includes(norm)) return 'Sinh viên';
+  if (['teacher', 'giang vien', 'instructor'].includes(norm)) return 'Giảng viên';
+  if (['admin', 'quan tri vien'].includes(norm)) return 'Quản trị viên';
+  return roleName;
+};
 
 const cardClass = 'rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-6';
 const controlClass = 'rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2.5 text-sm text-[var(--color-ink)] focus-visible:border-[var(--color-accent-line)]';
@@ -307,7 +314,7 @@ export default function AdminUsersPage() {
             className={controlClass}
           >
             <option value="all">Tất cả vai trò</option>
-            {roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}
+            {roles.map((role) => <option key={role.id} value={role.id}>{formatRoleLabel(role.name)}</option>)}
           </select>
           <select
             aria-label="Lọc theo trạng thái"
@@ -329,43 +336,43 @@ export default function AdminUsersPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[780px] text-left text-sm">
+            <table className="w-full text-left text-sm">
               <thead className="bg-[var(--color-surface-hover)] text-xs font-medium text-[var(--color-muted)]">
                 <tr>
-                  <th className="px-6 py-3 font-medium">Người dùng</th>
-                  <th className="px-6 py-3 font-medium">Mã sinh viên</th>
-                  <th className="px-6 py-3 font-medium">Vai trò</th>
-                  <th className="px-6 py-3 font-medium">Trạng thái</th>
-                  <th className="px-6 py-3 font-medium">Ngày tạo</th>
-                  <th className="px-6 py-3 text-right font-medium">Thao tác</th>
+                  <th className="px-4 py-3 font-medium">Người dùng</th>
+                  <th className="px-4 py-3 font-medium">Mã sinh viên</th>
+                  <th className="px-4 py-3 font-medium">Vai trò</th>
+                  <th className="px-4 py-3 font-medium">Trạng thái</th>
+                  <th className="px-4 py-3 font-medium">Ngày tạo</th>
+                  <th className="px-4 py-3 text-right font-medium">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--color-line)]">
                 {filteredUsers.map((user) => (
                   <tr key={user.id} className="transition-colors hover:bg-[var(--color-surface-hover)]">
-                    <td className="px-6 py-4">
+                    <td className="px-4 py-3.5">
                       <p className="font-medium text-[var(--color-ink)]">{user.fullName}</p>
                       <p className="mt-0.5 text-xs text-[var(--color-muted)]">{user.email}</p>
                     </td>
-                    <td className="px-6 py-4 text-[var(--color-secondary)]">
+                    <td className="whitespace-nowrap px-4 py-3.5 text-[var(--color-secondary)]">
                       {isStudentRoleName(user.role.name) ? user.studentId || '—' : '—'}
                     </td>
-                    <td className="px-6 py-4">
-                      <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--color-line)] px-2 py-1 text-xs text-[var(--color-secondary)]">
-                        <span className={`h-1.5 w-1.5 rounded-full ${adminRole(user.role.name) ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-muted)]'}`} />
-                        {user.role.name}
+                    <td className="px-4 py-3.5">
+                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-[var(--radius-control)] border border-[var(--color-line)] px-2 py-1 text-xs text-[var(--color-secondary)]">
+                        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${adminRole(user.role.name) ? 'bg-[var(--color-accent)]' : 'bg-[var(--color-muted)]'}`} />
+                        {formatRoleLabel(user.role.name)}
                       </span>
                     </td>
-                    <td className="px-6 py-4">
-                      <span className={`inline-flex items-center gap-1.5 text-xs ${user.isActive ? 'text-emerald-700' : 'text-[var(--color-muted)]'}`}>
-                        <span className={`h-1.5 w-1.5 rounded-full ${user.isActive ? 'bg-emerald-600' : 'bg-[var(--color-muted)]'}`} />
+                    <td className="px-4 py-3.5">
+                      <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs ${user.isActive ? 'text-emerald-700' : 'text-[var(--color-muted)]'}`}>
+                        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${user.isActive ? 'bg-emerald-600' : 'bg-[var(--color-muted)]'}`} />
                         {user.isActive ? 'Hoạt động' : 'Đã khóa'}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-6 py-4 font-mono text-xs text-[var(--color-muted)]">
+                    <td className="whitespace-nowrap px-4 py-3.5 font-mono text-xs text-[var(--color-muted)]">
                       {new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium' }).format(new Date(user.createdAt))}
                     </td>
-                    <td className="px-6 py-4">
+                    <td className="whitespace-nowrap px-4 py-3.5">
                       <div className="flex justify-end gap-1">
                         <button type="button" onClick={() => openEditModal(user)} title="Chỉnh sửa người dùng" aria-label={`Chỉnh sửa ${user.fullName}`} className={rowAction}>
                           <Pencil size={16} strokeWidth={1.5} />
@@ -420,7 +427,7 @@ export default function AdminUsersPage() {
                 Vai trò
                 <select required value={form.roleId} onChange={(event) => setForm({ ...form, roleId: event.target.value })} className={modalControlClass}>
                   <option value="" disabled>Chọn vai trò</option>
-                  {roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}
+                  {roles.map((role) => <option key={role.id} value={role.id}>{formatRoleLabel(role.name)}</option>)}
                 </select>
               </label>
               {!editingUser && (

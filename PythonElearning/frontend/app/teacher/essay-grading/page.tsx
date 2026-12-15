@@ -13,7 +13,7 @@ interface EssayQuestion {
 
 interface EssayAttempt {
   attemptId: number;
-  status: 'Pending' | 'Draft';
+  status: 'Pending' | 'PendingReview' | 'Draft';
   submittedAt: string;
   currentScore: number;
   maxScore: number;
