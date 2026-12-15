@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Activity,
   Bot,
@@ -9,6 +9,7 @@ import {
   Clock3,
   Download,
   GraduationCap,
+  Printer,
   RefreshCw,
   Users
 } from 'lucide-react';
@@ -38,6 +39,13 @@ type AnalyticsData = {
     quizzes: number;
     quizAttempts: number;
     aiRoadmaps: number;
+  };
+  telemetry?: {
+    available: boolean;
+    totalRequests: number;
+    avgResponseMs: number;
+    errorCount: number;
+    startedAt: string | null;
   };
   trend: TrendPoint[];
 };
@@ -191,6 +199,105 @@ export default function AdminAnalyticsPage() {
   const [detailData, setDetailData] = useState<AnalyticsDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState('');
+  const [exportingDetail, setExportingDetail] = useState(false);
+  const detailsTableRef = useRef<HTMLDetailsElement | null>(null);
+
+  const escapeCsvCell = (value: string | number | null | undefined) => {
+    const str = String(value ?? '');
+    const safe = /^[=+\-@]/.test(str) && Number.isNaN(Number(str)) ? `'${str}` : str;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
+
+  const downloadCsvFile = (filename: string, rows: Array<Array<string | number | null | undefined>>) => {
+    const csv = '\uFEFF' + rows.map((row) => row.map(escapeCsvCell).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const exportAnalyticsSummaryCsv = () => {
+    if (!data) return;
+    const selectedCourseTitle = courseId === 'all'
+      ? 'Tất cả khóa học'
+      : data.courses.find((c) => String(c.id) === courseId)?.title || courseId;
+    const rows: Array<Array<string | number>> = [
+      ['BÁO CÁO PHÂN TÍCH HỆ THỐNG PYLEARN AI'],
+      ['Kỳ thống kê', periodLabels[period]],
+      ['Phạm vi khóa học', selectedCourseTitle],
+      ['Từ ngày', new Date(data.range.start).toLocaleDateString('vi-VN'), 'Đến ngày', new Date(data.range.end).toLocaleDateString('vi-VN')],
+      [],
+      ['CHỈ SỐ TỔNG HỢP', 'Giá trị'],
+      ['Tổng người dùng', data.summary.users.total],
+      ['Học viên / Giảng viên / Quản trị viên', `${data.summary.users.students} / ${data.summary.users.instructors} / ${data.summary.users.administrators}`],
+      ['Khóa học đang hoạt động / Tổng khóa học', `${data.summary.courses.published} / ${data.summary.courses.total}`],
+      ['Lượt đăng ký trong kỳ', data.summary.enrollments],
+      ['Tỷ lệ hoàn thành', `${data.summary.completionRate}% (${data.summary.completedEnrollments}/${data.summary.activeEnrollments})`],
+      ['Hoạt động học tập trong kỳ', data.summary.learningActivities],
+      ['Tổng số bài kiểm tra', data.summary.quizzes],
+      ['Lượt làm bài kiểm tra trong kỳ', data.summary.quizAttempts],
+      ['Lượt sử dụng AI Lộ trình trong kỳ', data.summary.aiRoadmaps],
+      ...(data.telemetry?.available
+        ? [
+            ['Lượt truy cập API phiên hiện tại', data.telemetry.totalRequests],
+            ['Hiệu suất phản hồi API trung bình (ms)', data.telemetry.avgResponseMs],
+          ]
+        : []),
+      [],
+      ['XU HƯỚNG THEO THỜI GIAN'],
+      ['Thời điểm', 'Lượt đăng ký', 'Hoạt động học tập', 'Lượt làm quiz', 'Lượt dùng AI'],
+      ...data.trend.map((point) => [
+        point.label,
+        point.enrollments,
+        point.learningActivities,
+        point.quizAttempts,
+        point.aiRoadmaps,
+      ]),
+    ];
+    downloadCsvFile(`phan-tich-he-thong-${period}.csv`, rows);
+  };
+
+  const exportDetailCsv = async () => {
+    if (!detailMetric) return;
+    setExportingDetail(true);
+    try {
+      const query = new URLSearchParams({
+        metric: detailMetric,
+        period,
+        page: '1',
+        export: '1',
+      });
+      if (courseId !== 'all') query.set('courseId', courseId);
+      const result = await adminRequest<AnalyticsDetail>(`/analytics/details?${query.toString()}`);
+      const payload = result.data;
+      const header = payload.columns.map((col) => col.label);
+      const body = payload.items.map((item) =>
+        payload.columns.map((col) => {
+          const val = item[col.key];
+          if (val === null || val === '') return '';
+          if (typeof val === 'string' && /At$|Date$/.test(col.key) && !Number.isNaN(Date.parse(val))) {
+            return new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(val));
+          }
+          return val;
+        })
+      );
+      downloadCsvFile(`chi-tiet-${detailMetric}-${period}.csv`, [header, ...body]);
+    } catch (exportErr) {
+      setDetailError(exportErr instanceof Error ? exportErr.message : 'Không thể xuất file CSV chi tiết.');
+    } finally {
+      setExportingDetail(false);
+    }
+  };
+
+  const handlePrintPdf = () => {
+    if (detailsTableRef.current) {
+      detailsTableRef.current.open = true;
+    }
+    window.setTimeout(() => window.print(), 50);
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -334,11 +441,20 @@ export default function AdminAnalyticsPage() {
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={exportAnalyticsSummaryCsv}
             disabled={!data}
             className={primaryButton}
           >
             <Download size={16} strokeWidth={1.5} />
+            Xuất CSV
+          </button>
+          <button
+            type="button"
+            onClick={handlePrintPdf}
+            disabled={!data}
+            className={secondaryButton}
+          >
+            <Printer size={16} strokeWidth={1.5} />
             Xuất PDF
           </button>
         </div>
@@ -443,7 +559,7 @@ export default function AdminAnalyticsPage() {
             <TrendChart title="Lượt sử dụng AI Lộ trình" points={data.trend} metric="aiRoadmaps" period={period} toneClass="bg-[var(--color-warning)]" />
           </section>
 
-          <details className={cardClass}>
+          <details ref={detailsTableRef} className={cardClass}>
             <summary className="cursor-pointer text-sm font-medium text-[var(--color-ink)]">Xem bảng số liệu chi tiết</summary>
             <div className="mt-4 overflow-x-auto border-t border-[var(--color-line)]">
               <table className="w-full min-w-[680px] text-left text-sm">
@@ -490,7 +606,18 @@ export default function AdminAnalyticsPage() {
                       {detailData ? `${detailData.total.toLocaleString('vi-VN')} bản ghi · trang ${detailPage}` : detailScope}
                     </p>
                   </div>
-                  <button type="button" onClick={() => setDetailMetric(null)} className="rounded-[var(--radius-control)] border border-[var(--color-line)] px-3 py-2 text-sm font-medium text-[var(--color-ink)] transition-colors hover:bg-[var(--color-surface-hover)] focus-visible:bg-[var(--color-surface-hover)]">Đóng</button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void exportDetailCsv()}
+                      disabled={exportingDetail || detailLoading || !detailData?.items.length}
+                      className={primaryButton}
+                    >
+                      <Download size={15} strokeWidth={1.5} />
+                      {exportingDetail ? 'Đang xuất...' : 'Xuất CSV'}
+                    </button>
+                    <button type="button" onClick={() => setDetailMetric(null)} className="rounded-[var(--radius-control)] border border-[var(--color-line)] px-3 py-2 text-sm font-medium text-[var(--color-ink)] transition-colors hover:bg-[var(--color-surface-hover)] focus-visible:bg-[var(--color-surface-hover)]">Đóng</button>
+                  </div>
                 </header>
                 {detailError && <p role="alert" className="m-6 rounded-[var(--radius-control)] bg-red-50 p-3 text-sm text-red-700">{detailError}</p>}
                 <div className="max-h-[60vh] overflow-auto">
@@ -537,16 +664,28 @@ export default function AdminAnalyticsPage() {
             </div>
           )}
 
-          <section aria-label="Chỉ số chưa có nguồn dữ liệu" className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <article className={`${cardClass} border-dashed bg-[var(--color-surface-hover)]`}>
-              <div className="flex items-center gap-2 text-sm font-medium text-[var(--color-secondary)]"><Users size={16} strokeWidth={1.5} /> Lượt truy cập hệ thống</div>
-              <p className="mt-2 text-2xl font-medium text-[var(--color-muted)]">Chưa có dữ liệu</p>
-              <p className="mt-1 text-xs leading-5 text-[var(--color-muted)]">Hệ thống hiện chưa lưu lịch sử truy cập để thống kê chỉ số này.</p>
+          <section aria-label="Chỉ số vận hành hệ thống" className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <article className={cardClass}>
+              <div className="flex items-center gap-2 text-sm font-medium text-[var(--color-secondary)]"><Users size={16} strokeWidth={1.5} className="text-[var(--color-admin)]" /> Lượt truy cập hệ thống</div>
+              <p className="mt-2 text-2xl font-medium text-[var(--color-ink)]">
+                {data.telemetry?.available ? data.telemetry.totalRequests.toLocaleString('vi-VN') : 'Chưa có dữ liệu'}
+              </p>
+              <p className="mt-1 text-xs leading-5 text-[var(--color-muted)]">
+                {data.telemetry?.available
+                  ? `Tổng lượt yêu cầu API ghi nhận từ lúc khởi chạy phiên máy chủ${data.telemetry.startedAt ? ` (${new Date(data.telemetry.startedAt).toLocaleString('vi-VN')})` : ''}.`
+                  : 'Hệ thống hiện chưa lưu lịch sử truy cập để thống kê chỉ số này.'}
+              </p>
             </article>
-            <article className={`${cardClass} border-dashed bg-[var(--color-surface-hover)]`}>
-              <div className="flex items-center gap-2 text-sm font-medium text-[var(--color-secondary)]"><Clock3 size={16} strokeWidth={1.5} /> Hiệu suất hệ thống</div>
-              <p className="mt-2 text-2xl font-medium text-[var(--color-muted)]">Chưa có dữ liệu</p>
-              <p className="mt-1 text-xs leading-5 text-[var(--color-muted)]">Chưa có số liệu đo hiệu suất được lưu trong hệ thống; không thay bằng ước tính.</p>
+            <article className={cardClass}>
+              <div className="flex items-center gap-2 text-sm font-medium text-[var(--color-secondary)]"><Clock3 size={16} strokeWidth={1.5} className="text-[var(--color-success)]" /> Hiệu suất hệ thống</div>
+              <p className="mt-2 text-2xl font-medium text-[var(--color-ink)]">
+                {data.telemetry?.available ? `${data.telemetry.avgResponseMs.toLocaleString('vi-VN')} ms` : 'Chưa có dữ liệu'}
+              </p>
+              <p className="mt-1 text-xs leading-5 text-[var(--color-muted)]">
+                {data.telemetry?.available
+                  ? `Thời gian phản hồi API trung bình thực tế · ${data.telemetry.errorCount.toLocaleString('vi-VN')} lỗi máy chủ (5xx).`
+                  : 'Chưa có số liệu đo hiệu suất được lưu trong hệ thống; không thay bằng ước tính.'}
+              </p>
             </article>
           </section>
 

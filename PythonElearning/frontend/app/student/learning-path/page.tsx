@@ -176,7 +176,7 @@ export default function LearningPathPage() {
           : '');
       })
       .catch((fetchError: unknown) => {
-        if (fetchError instanceof Error && fetchError.name === 'AbortError') return;
+        if (controller.signal.aborted || (fetchError instanceof Error && fetchError.name === 'AbortError')) return;
         console.error('Lỗi tải dữ liệu trang lộ trình học tập:', fetchError);
         setError(fetchError instanceof Error ? fetchError.message : 'Không thể tải dữ liệu học tập.');
       })

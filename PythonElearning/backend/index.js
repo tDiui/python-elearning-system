@@ -23,7 +23,19 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'OK', message: 'Backend Node.js đang hoạt động tốt!' });
 });
 
-app.use(express.json());
+// shortcut: in-memory telemetry resets on backend restart, persist aggregates if scaling multi-instance
+app.locals.telemetry = { startedAt: new Date(), totalRequests: 0, totalDurationMs: 0, errorCount: 0 };
+app.use('/api', (req, res, next) => {
+  if (req.path === '/health') return next();
+  const startNs = process.hrtime.bigint();
+  res.on('finish', () => {
+    const durationMs = Number(process.hrtime.bigint() - startNs) / 1e6;
+    app.locals.telemetry.totalRequests += 1;
+    app.locals.telemetry.totalDurationMs += durationMs;
+    if (res.statusCode >= 500) app.locals.telemetry.errorCount += 1;
+  });
+  next();
+});
 
 // Tích hợp Auth Routes
 const authRoutes = require('./routes/auth/authRoutes');

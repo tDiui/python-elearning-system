@@ -117,9 +117,9 @@ const register = async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
 
-    let studentRole = await prisma.roles.findFirst({ where: { RoleName: 'Sinh viên' } });
+    let studentRole = await prisma.roles.findFirst({ where: { RoleName: 'Student' } });
     if (!studentRole) {
-      studentRole = await prisma.roles.create({ data: { RoleName: 'Sinh viên' } });
+      studentRole = await prisma.roles.create({ data: { RoleName: 'Student' } });
     }
 
     await prisma.users.create({

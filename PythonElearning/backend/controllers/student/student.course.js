@@ -202,11 +202,19 @@ const getProfileData = async (req, res) => {
       return `${year}-${month}-${day}`;
     };
 
+    const toPercentScore = (raw) => {
+      const value = Number(raw) || 0;
+      return Math.min(Math.max(value <= 10 ? value * 10 : value, 0), 100);
+    };
     const overallMastery = average(topicProgress.map((item) => Number(item.MasteryLevel) || 0));
     const recordedScores = activities
       .filter((activity) => activity.Score !== null)
-      .map((activity) => Number(activity.Score) || 0);
-    const statsAverageScore = average(learningStats.map((item) => Number(item.AverageScore) || 0));
+      .map((activity) => toPercentScore(activity.Score));
+    const statsAverageScores = learningStats
+      .map((item) => Number(item.AverageScore) || 0)
+      .filter((value) => value > 0)
+      .map((value) => toPercentScore(value));
+    const statsAverageScore = average(statsAverageScores);
     const avgScore = statsAverageScore || average(recordedScores);
     const statsStudySeconds = learningStats.reduce(
       (sum, item) => sum + (Number(item.TotalTimeSpentSeconds) || 0),
@@ -463,6 +471,7 @@ const getStudentLessonSlide = async (req, res) => {
 const getExploreData = async (req, res) => {
   try {
     const search = typeof req.query.search === 'string' ? req.query.search.trim() : '';
+    const safeSearch = search.replace(/[\[%_]/g, '[$&]');
     const categoryId = req.query.categoryId ? Number.parseInt(req.query.categoryId, 10) : null;
     const instructorId = req.query.instructorId ? Number.parseInt(req.query.instructorId, 10) : null;
     if (
@@ -476,13 +485,13 @@ const getExploreData = async (req, res) => {
       Status: 'Published',
       ...(categoryId ? { CategoryID: categoryId } : {}),
       ...(instructorId ? { InstructorID: instructorId } : {}),
-      ...(search ? {
+      ...(safeSearch ? {
         OR: [
-          { Title: { contains: search } },
-          { Description: { contains: search } },
-          { Users: { FullName: { contains: search } } },
-          { Categories: { CategoryName: { contains: search } } },
-          { KnowledgeTopics: { some: { TopicName: { contains: search } } } }
+          { Title: { contains: safeSearch } },
+          { Description: { contains: safeSearch } },
+          { Users: { FullName: { contains: safeSearch } } },
+          { Categories: { CategoryName: { contains: safeSearch } } },
+          { KnowledgeTopics: { some: { TopicName: { contains: safeSearch } } } }
         ]
       } : {})
     };

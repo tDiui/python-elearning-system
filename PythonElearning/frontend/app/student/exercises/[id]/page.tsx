@@ -344,6 +344,7 @@ export default function ExerciseDetailPage() {
           exerciseId: Number(exerciseId),
           courseId: exercise.courseId,
           code: isMultipleChoice ? '' : code,
+          timeSpentSeconds: Math.max(1, Math.floor((Date.now() - startTimeRef.current) / 1000)),
           answers: isMultipleChoice
             ? (exercise.questions || []).map((question) => ({
                 questionId: question.id,

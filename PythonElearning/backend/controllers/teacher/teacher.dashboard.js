@@ -79,7 +79,13 @@ const getTeacherDashboard = async (req, res) => {
           prisma.testAttempts.findMany({
             where: {
               UserID: { in: studentIds },
-              Exercises: { Type: 'Quiz', Lessons: { Chapters: { CourseID: course.CourseID } } }
+              Exercises: {
+                Type: { in: ['Quiz', 'Practice'] },
+                OR: [
+                  { Lessons: { Chapters: { CourseID: course.CourseID } } },
+                  { KnowledgeTopics: { CourseID: course.CourseID } }
+                ]
+              }
             },
             include: { Exercises: { select: { MaxScore: true } } }
           })
@@ -94,7 +100,7 @@ const getTeacherDashboard = async (req, res) => {
     }
     const gradedAttemptsByStudent = new Map();
     for (const attempt of attempts) {
-      if (['Pending', 'Draft'].includes(attempt.GradingStatus)) continue;
+      if (['Pending', 'PendingReview', 'Draft'].includes(attempt.GradingStatus)) continue;
       if (!gradedAttemptsByStudent.has(attempt.UserID)) gradedAttemptsByStudent.set(attempt.UserID, []);
       gradedAttemptsByStudent.get(attempt.UserID).push(attempt);
     }
@@ -247,7 +253,13 @@ const getTeacherStudentProgress = async (req, res) => {
       prisma.testAttempts.findMany({
         where: {
           UserID: studentId,
-          Exercises: { Type: 'Quiz', Lessons: { Chapters: { CourseID: courseId } } }
+          Exercises: {
+            Type: { in: ['Quiz', 'Practice'] },
+            OR: [
+              { Lessons: { Chapters: { CourseID: courseId } } },
+              { KnowledgeTopics: { CourseID: courseId } }
+            ]
+          }
         },
         include: {
           Exercises: { select: { Title: true, MaxScore: true } },
@@ -271,7 +283,7 @@ const getTeacherStudentProgress = async (req, res) => {
         publishedLessonIds.has(activity.LessonID)
       )
       .map((activity) => activity.LessonID));
-    const gradedAttempts = attempts.filter((attempt) => !['Pending', 'Draft'].includes(attempt.GradingStatus));
+    const gradedAttempts = attempts.filter((attempt) => !['Pending', 'PendingReview', 'Draft'].includes(attempt.GradingStatus));
     const scores = gradedAttempts
       .filter((attempt) => Number(attempt.Exercises.MaxScore) > 0)
       .map((attempt) => calculateScorePercentage(attempt.TotalScore, attempt.Exercises.MaxScore));
@@ -322,7 +334,7 @@ const getTeacherStudentProgress = async (req, res) => {
           submittedAt: attempt.EndTime,
           totalScore: Number(attempt.TotalScore),
           maxScore: Number(attempt.Exercises.MaxScore),
-          scorePercent: !['Pending', 'Draft'].includes(attempt.GradingStatus) && Number(attempt.Exercises.MaxScore) > 0
+          scorePercent: !['Pending', 'PendingReview', 'Draft'].includes(attempt.GradingStatus) && Number(attempt.Exercises.MaxScore) > 0
             ? calculateScorePercentage(attempt.TotalScore, attempt.Exercises.MaxScore)
             : null,
           gradingStatus: attempt.GradingStatus || 'Published',

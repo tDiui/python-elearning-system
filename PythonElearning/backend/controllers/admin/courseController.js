@@ -1,4 +1,18 @@
 const { PrismaClient, Prisma } = require('@prisma/client');
+const { removeLessonSlide } = require('../../utils/lessonSlides');
+
+const getUploadedSlideAsset = (slideUrl) => {
+  if (typeof slideUrl !== 'string') return null;
+  try {
+    const url = new URL(slideUrl, 'http://localhost');
+    const asset = url.searchParams.get('asset');
+    return url.pathname.endsWith('/slides/pdf') && asset && /^[a-f0-9-]{36}\.(ppt|pptx)$/.test(asset)
+      ? asset
+      : null;
+  } catch {
+    return null;
+  }
+};
 
 const prisma = new PrismaClient();
 const courseStatuses = ['Draft', 'Pending', 'Published', 'Archived'];
@@ -37,6 +51,7 @@ const handleError = (res, error, defaultMessage) => {
 const getManagementData = async (req, res) => {
   try {
     const search = String(req.query.search || '').trim();
+    const safeSearch = search.replace(/[\[%_]/g, '[$&]');
     const status = String(req.query.status || 'all');
     const instructorId = req.query.instructorId ? parseId(req.query.instructorId) : null;
 
@@ -50,13 +65,13 @@ const getManagementData = async (req, res) => {
     const where = {
       ...(status === 'all' ? {} : { Status: status }),
       ...(instructorId ? { InstructorID: instructorId } : {}),
-      ...(search ? {
+      ...(safeSearch ? {
         OR: [
-          { Title: { contains: search } },
-          { Description: { contains: search } },
-          { Users: { FullName: { contains: search } } },
-          { Users: { Email: { contains: search } } },
-          { Categories: { CategoryName: { contains: search } } }
+          { Title: { contains: safeSearch } },
+          { Description: { contains: safeSearch } },
+          { Users: { FullName: { contains: safeSearch } } },
+          { Users: { Email: { contains: safeSearch } } },
+          { Categories: { CategoryName: { contains: safeSearch } } }
         ]
       } : {})
     };
@@ -379,10 +394,94 @@ const deleteCourse = async (req, res) => {
   try {
     const courseId = parseId(req.params.id);
     if (!courseId) return res.status(400).json({ success: false, message: 'Mã khóa học không hợp lệ.' });
-    const course = await prisma.courses.findUnique({ where: { CourseID: courseId }, select: { CourseID: true } });
+    const course = await prisma.courses.findUnique({
+      where: { CourseID: courseId },
+      select: {
+        CourseID: true,
+        Chapters: {
+          select: {
+            Lessons: {
+              select: {
+                LessonID: true,
+                SlideUrl: true,
+                Exercises: { select: { ExerciseID: true } }
+              }
+            }
+          }
+        },
+        KnowledgeTopics: {
+          select: { Exercises: { select: { ExerciseID: true } } }
+        }
+      }
+    });
     if (!course) return res.status(404).json({ success: false, message: 'Không tìm thấy khóa học.' });
 
-    await prisma.courses.delete({ where: { CourseID: courseId } });
+    const lessonIds = course.Chapters.flatMap((chapter) => chapter.Lessons.map((lesson) => lesson.LessonID));
+    const exerciseIds = [...new Set([
+      ...course.Chapters.flatMap((chapter) =>
+        chapter.Lessons.flatMap((lesson) => lesson.Exercises.map((exercise) => exercise.ExerciseID))
+      ),
+      ...course.KnowledgeTopics.flatMap((topic) =>
+        topic.Exercises.map((exercise) => exercise.ExerciseID)
+      )
+    ])];
+
+    const [enrollmentCount, activityCount, pathCount, profileCount, statsCount, topicProgressCount, attemptCount] =
+      await Promise.all([
+        prisma.enrollments.count({ where: { CourseID: courseId } }),
+        prisma.learningActivities.count({
+          where: {
+            OR: [
+              { CourseID: courseId },
+              ...(lessonIds.length ? [{ LessonID: { in: lessonIds } }] : []),
+              ...(exerciseIds.length ? [{ ExerciseID: { in: exerciseIds } }] : [])
+            ]
+          }
+        }),
+        prisma.learningPaths.count({ where: { CourseID: courseId } }),
+        prisma.learningProfiles.count({ where: { CourseID: courseId } }),
+        prisma.studentLearningStats.count({ where: { CourseID: courseId } }),
+        prisma.studentTopicProgress.count({ where: { KnowledgeTopics: { CourseID: courseId } } }),
+        exerciseIds.length ? prisma.testAttempts.count({ where: { ExerciseID: { in: exerciseIds } } }) : 0
+      ]);
+
+    if (
+      enrollmentCount > 0 ||
+      activityCount > 0 ||
+      pathCount > 0 ||
+      profileCount > 0 ||
+      statsCount > 0 ||
+      topicProgressCount > 0 ||
+      attemptCount > 0
+    ) {
+      return res.status(409).json({
+        success: false,
+        message: 'Không thể xóa vì dữ liệu đang được khóa học, bài học hoặc hoạt động học tập sử dụng.'
+      });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      if (lessonIds.length) {
+        await tx.lessonTopics.deleteMany({ where: { LessonID: { in: lessonIds } } });
+      }
+      if (exerciseIds.length) {
+        await tx.testQuestions.deleteMany({ where: { ExerciseID: { in: exerciseIds } } });
+        await tx.exercises.deleteMany({ where: { ExerciseID: { in: exerciseIds } } });
+      }
+      if (lessonIds.length) {
+        await tx.lessons.deleteMany({ where: { LessonID: { in: lessonIds } } });
+      }
+      await tx.knowledgeTopics.deleteMany({ where: { CourseID: courseId } });
+      await tx.chapters.deleteMany({ where: { CourseID: courseId } });
+      await tx.courses.delete({ where: { CourseID: courseId } });
+    });
+
+    for (const lesson of course.Chapters.flatMap((chapter) => chapter.Lessons)) {
+      const asset = getUploadedSlideAsset(lesson.SlideUrl);
+      if (!asset) continue;
+      await removeLessonSlide(lesson.LessonID, asset).catch(() => {});
+    }
+
     return res.json({ success: true, message: 'Đã xóa khóa học.' });
   } catch (error) {
     return handleError(res, error, 'Không thể xóa khóa học.');

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Activity, Award, RefreshCw, Users } from 'lucide-react';
+import { Activity, Award, Download, Printer, RefreshCw, Users } from 'lucide-react';
 
 type Student = {
   id: number;
@@ -115,6 +115,53 @@ export default function TeacherAnalyticsPage() {
     setSelectedCourseId(courseId);
   };
 
+  const exportAnalyticsCsv = () => {
+    if (!dashboard) return;
+    const escapeCsv = (value: string | number | null | undefined) => {
+      const str = String(value ?? '');
+      const safe = /^[=+\-@]/.test(str) && Number.isNaN(Number(str)) ? `'${str}` : str;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+    const rows: Array<Array<string | number>> = [
+      ['PHÂN TÍCH KHÓA HỌC', dashboard.courseName],
+      ['Mã khóa học', dashboard.courseId],
+      ['Học viên đang tham gia', dashboard.stats.totalStudents],
+      ['Yêu cầu ghi danh đang chờ', dashboard.pendingApprovals],
+      ['Hoạt động trong 7 ngày', dashboard.stats.activeStudents],
+      ['Tiến độ hoàn thành trung bình', `${dashboard.stats.courseCompletion}%`],
+      ['Hoàn thành / Đang học / Chưa bắt đầu', `${dashboard.stats.completedStudents} / ${dashboard.stats.inProgressStudents} / ${dashboard.stats.notStartedStudents}`],
+      ['Điểm trung bình bài đã chấm', dashboard.stats.avgScore === null ? 'Chưa có' : `${dashboard.stats.avgScore}%`],
+      [],
+      ['PHÂN BỐ ĐIỂM CÁC LƯỢT ĐÃ CHẤM', 'Số lượt'],
+      ...dashboard.gradeDistribution.map((item) => [item.range, item.count]),
+      [],
+      ['CHỦ ĐỀ CÓ MỨC ĐỘ NẮM VỮNG THẤP', 'Mức nắm vững TB'],
+      ...(dashboard.hardTopics.length
+        ? dashboard.hardTopics.map((topic) => [topic.name, `${topic.percent}%`])
+        : [['Không có chủ đề dưới 60%', '—']]),
+      [],
+      ['DANH SÁCH HỌC VIÊN THEO DÕI', `Bộ lọc: ${filter}`],
+      ['MSSV', 'Học viên', 'Tiến độ', 'Điểm trung bình', 'Chủ đề yếu', 'Hoạt động cuối', 'Trạng thái'],
+      ...filteredStudents.map((student) => [
+        student.studentId || '',
+        student.name,
+        `${student.progress}%`,
+        student.avgScore === null ? '' : `${student.avgScore}%`,
+        student.weakTopics.length ? student.weakTopics.join('; ') : 'Không có',
+        student.lastActive,
+        student.status,
+      ]),
+    ];
+    const csv = '\uFEFF' + rows.map((row) => row.map(escapeCsv).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `phan-tich-khoa-hoc-${dashboard.courseId}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="mx-auto flex max-w-[1400px] flex-col gap-6 pb-12">
       <header className="flex flex-wrap items-end justify-between gap-4">
@@ -122,7 +169,7 @@ export default function TeacherAnalyticsPage() {
           <h1 className="text-2xl font-medium text-[var(--color-ink)]">Phân tích khóa học</h1>
           <p className="mt-1 text-sm text-[var(--color-muted)]">Số liệu học viên, tiến độ, kết quả và chủ đề cần củng cố.</p>
         </div>
-        <div className="flex flex-wrap items-end gap-3">
+        <div className="flex flex-wrap items-end gap-3 print:hidden">
           {courses.length > 0 && (
             <label className="text-xs font-medium text-[var(--color-secondary)]">
               Khóa học
@@ -148,11 +195,21 @@ export default function TeacherAnalyticsPage() {
           </button>
           <button
             type="button"
+            onClick={exportAnalyticsCsv}
+            disabled={!dashboard}
+            className="inline-flex items-center gap-2 rounded-[var(--radius-control)] bg-[var(--color-accent)] px-3.5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <Download size={16} strokeWidth={1.5} aria-hidden="true" />
+            Xuất CSV
+          </button>
+          <button
+            type="button"
             onClick={() => window.print()}
             disabled={!dashboard}
             className="inline-flex items-center gap-2 rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-3.5 py-2.5 text-sm font-medium text-[var(--color-secondary)] transition-colors hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-ink)] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Xuất báo cáo
+            <Printer size={16} strokeWidth={1.5} aria-hidden="true" />
+            In PDF
           </button>
         </div>
       </header>
@@ -269,7 +326,7 @@ export default function TeacherAnalyticsPage() {
                 <h2 className="text-sm font-medium text-[var(--color-ink)]">Danh sách học viên theo dõi</h2>
                 <p className="mt-1 text-xs text-[var(--color-muted)]">{filteredStudents.length} học viên theo bộ lọc hiện tại</p>
               </div>
-              <div className="flex flex-wrap gap-3">
+              <div className="flex flex-wrap gap-3 print:hidden">
                 <input
                   type="search"
                   value={studentSearch}

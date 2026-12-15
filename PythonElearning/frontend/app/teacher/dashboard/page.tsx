@@ -190,9 +190,9 @@ export default function TeacherDashboard() {
           <h3 className="mb-6 text-sm font-medium text-[var(--color-ink)]">Phân bổ điểm</h3>
           <div className="flex-1 flex items-end justify-between px-2 gap-2 h-40">
             {dashboardData.gradeDistribution.map((item, idx) => (
-              <div key={idx} className="flex flex-col items-center gap-2 flex-1">
-                <div className={`relative w-full cursor-pointer rounded-t-sm transition-colors ${['bg-[var(--color-danger)]', 'bg-[var(--color-warning)]', 'bg-[var(--color-cyan)]', 'bg-[var(--color-accent)]', 'bg-[var(--color-success)]'][idx]}`} style={{ height: item.height }}>
-                  <div className="absolute -top-8 left-1/2 -translate-x-1/2 rounded bg-[var(--color-ink)] px-2 py-1 text-[10px] font-medium text-white opacity-0 transition-opacity group-hover:opacity-100">
+              <div key={idx} className="flex h-full flex-1 flex-col items-center justify-end gap-2">
+                <div className={`group relative w-full cursor-pointer rounded-t-sm transition-colors ${['bg-[var(--color-danger)]', 'bg-[var(--color-warning)]', 'bg-[var(--color-cyan)]', 'bg-[var(--color-accent)]', 'bg-[var(--color-success)]'][idx]}`} style={{ height: item.height }}>
+                  <div className="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 whitespace-nowrap rounded bg-[var(--color-ink)] px-2 py-1 text-[10px] font-medium text-white opacity-0 transition-opacity group-hover:opacity-100">
                     {item.count} lượt đã chấm
                   </div>
                 </div>
@@ -226,20 +226,26 @@ export default function TeacherDashboard() {
           <h3 className="mb-5 flex items-center justify-between text-sm font-medium text-[var(--color-ink)]">
             Chủ đề học viên gặp khó
           </h3>
-          <div className="flex flex-col gap-4">
-            {dashboardData.hardTopics.map((topic, idx) => (
-              <div key={idx}>
-                <div className="flex justify-between items-center text-xs font-medium mb-1.5">
-                  <span className="text-[var(--color-ink)]">{topic.name}</span>
-                  <span className={`font-medium ${topic.text}`}>{topic.percent}%</span>
+          {dashboardData.hardTopics.length > 0 ? (
+            <div className="flex flex-col gap-4">
+              {dashboardData.hardTopics.map((topic, idx) => (
+                <div key={idx}>
+                  <div className="flex justify-between items-center text-xs font-medium mb-1.5">
+                    <span className="text-[var(--color-ink)]">{topic.name}</span>
+                    <span className={`font-medium ${topic.text}`}>{topic.percent}%</span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-[var(--color-surface-hover)]">
+                    <div className={`${topic.color} h-1.5 rounded-full`} style={{ width: `${topic.percent}%` }}></div>
+                  </div>
                 </div>
-                <div className="h-1.5 w-full rounded-full bg-[var(--color-surface-hover)]">
-                  <div className={`${topic.color} h-1.5 rounded-full`} style={{ width: `${topic.percent}%` }}></div>
-                </div>
-              </div>
-            ))}
-          </div>
-          <p className="mt-4 border-t border-[var(--color-line)] pt-3 text-[10px] text-[var(--color-muted)]">% sinh viên đạt mastery {"<"}60%</p>
+              ))}
+            </div>
+          ) : (
+            <p className="rounded-[var(--radius-control)] bg-[var(--color-page)] p-4 text-xs text-[var(--color-muted)]">
+              Chưa có chủ đề nào ở mức nắm vững dưới 60%.
+            </p>
+          )}
+          <p className="mt-4 border-t border-[var(--color-line)] pt-3 text-[10px] text-[var(--color-muted)]">Mức độ nắm vững trung bình {"<"}60%</p>
         </div>
 
       </div>
@@ -270,16 +276,29 @@ export default function TeacherDashboard() {
               ))}
             </div>
             
-                        <button
+            <button
               type="button"
               onClick={() => {
                 const rows = dashboardData.students
                   .filter((student) => activeFilter === 'Tất cả' || student.status === activeFilter)
-                  .filter((student) => {
-                    const keyword = studentSearch.toLowerCase();
-                    return student.name.toLowerCase().includes(keyword) || student.studentId?.toLowerCase().includes(keyword);
-                  });
-                const escapeCsv = (value: string | number | null | undefined) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+                  .filter((student) =>
+                    `${student.name} ${student.studentId || ''} ${student.weakTopics.join(' ')}`
+                      .toLowerCase()
+                      .includes(studentSearch.toLowerCase())
+                  );
+                const escapeCsv = (value: string | number | null | undefined) => {
+                  const str = String(value ?? '');
+                  const safe = /^[=+\-@]/.test(str) && Number.isNaN(Number(str)) ? `'${str}` : str;
+                  return `"${safe.replace(/"/g, '""')}"`;
+                };
+                const summaryLines = [
+                  ['BÁO CÁO TỔNG QUAN LỚP HỌC', dashboardData.courseName],
+                  ['Tổng học viên', dashboardData.stats.totalStudents, 'Hoạt động 7 ngày', dashboardData.stats.activeStudents],
+                  ['Hoàn thành khóa học', `${dashboardData.stats.courseCompletion}%`, 'Điểm trung bình', dashboardData.stats.avgScore === null ? 'Chưa có' : `${dashboardData.stats.avgScore}%`],
+                  ['Phân bổ điểm', ...dashboardData.gradeDistribution.map((g) => `${g.range}: ${g.count}`)],
+                  ['Chủ đề cần củng cố', dashboardData.hardTopics.length ? dashboardData.hardTopics.map((t) => `${t.name} (${t.percent}%)`).join('; ') : 'Không có'],
+                  [],
+                ].map((row) => row.map(escapeCsv).join(','));
                 const header = ['MSSV', 'Họ tên', 'Tiến độ', 'Điểm TB', 'Chủ đề yếu', 'Hoạt động cuối', 'Trạng thái'];
                 const lines = rows.map((student) => [
                   student.studentId || '',
@@ -290,7 +309,7 @@ export default function TeacherDashboard() {
                   student.lastActive,
                   student.status,
                 ].map(escapeCsv).join(','));
-                const csv = '\uFEFF' + [header.map(escapeCsv).join(','), ...lines].join('\n');
+                const csv = '\uFEFF' + [...summaryLines, header.map(escapeCsv).join(','), ...lines].join('\n');
                 const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
                 const url = URL.createObjectURL(blob);
                 const link = document.createElement('a');
@@ -299,9 +318,9 @@ export default function TeacherDashboard() {
                 link.click();
                 URL.revokeObjectURL(url);
               }}
-              className="rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-4 py-2.5 text-sm font-medium text-[var(--color-secondary)] transition-colors hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-ink)]"
+              className="whitespace-nowrap rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-4 py-2.5 text-sm font-medium text-[var(--color-secondary)] transition-colors hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-ink)] print:hidden"
             >
-              Export CSV
+              Xuất CSV
             </button>
           </div>
         </div>

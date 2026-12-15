@@ -23,7 +23,7 @@ const getUploadedSlideAsset = (slideUrl) => {
 };
 
 const getSlideRouteUrl = (lessonId, asset, format) =>
-  `/api/teacher/lesson//slides/?asset=`;
+  `/api/teacher/lesson/${lessonId}/slides/${format}?asset=${encodeURIComponent(asset)}`;
 
 const calculateScorePercentage = (score, maxScore) => {
   const scoreValue = Number(score);
@@ -169,7 +169,15 @@ const getTeacherCourseManagement = async (req, res) => {
             completedStudentCount: completedStudents.length,
             completedStudents,
             content: lesson.ArticleContent || '',
-            objectives: lesson.Objectives ? JSON.parse(lesson.Objectives) : [], // Parse JSON
+            objectives: (() => {
+              if (!lesson.Objectives) return [];
+              try {
+                const parsed = JSON.parse(lesson.Objectives);
+                return Array.isArray(parsed) ? parsed : String(lesson.Objectives).split('\n').filter(Boolean);
+              } catch {
+                return String(lesson.Objectives).split('\n').filter(Boolean);
+              }
+            })(),
             codeExample: lesson.CodeExample || '',
             hasVideo: lesson.HasVideo,
             videoUrl: lesson.VideoUrl || '',
@@ -185,6 +193,7 @@ const getTeacherCourseManagement = async (req, res) => {
     };
     res.status(200).json({ success: true, data: formattedData, courses: courseOptions });
   } catch (error) {
+    console.error('Lỗi tải dữ liệu quản lý khóa học:', error);
     res.status(500).json({ success: false, message: 'Lỗi server' });
   }
 };
@@ -745,6 +754,7 @@ const updateChapter = async (req, res) => {
     });
     res.status(200).json({ success: true, data: updated });
   } catch (error) {
+    console.error('Lỗi tải dữ liệu quản lý khóa học:', error);
     res.status(500).json({ success: false, message: 'Lỗi server' });
   }
 };

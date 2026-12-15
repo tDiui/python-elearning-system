@@ -38,8 +38,9 @@ type ExerciseSubmission = {
 };
 
 type LearningLog = {
-  id: number;
+  id: string;
   date: string;
+  secondsSpent: number;
   minutesSpent: number;
   entityType: string;
 };
@@ -60,7 +61,15 @@ type ChartPoint = {
 };
 
 const API_BASE_URL = 'http://localhost:5000/api/student';
-const getChartReferenceTime = () => Date.now();
+const getChartReferenceTime = () => Date.now() + 60 * 1000;
+
+const formatTotalStudyTime = (totalSeconds: number) => {
+  if (totalSeconds <= 0) return '0 phút';
+  if (totalSeconds < 3600) return `${Math.max(1, Math.round(totalSeconds / 60))} phút`;
+  const hours = Math.floor(totalSeconds / 3600);
+  const mins = Math.round((totalSeconds % 3600) / 60);
+  return mins > 0 ? `${hours}h ${mins}p` : `${hours}h`;
+};
 
 const formatDuration = (seconds: number) => {
   const minutes = Math.floor(seconds / 60);
@@ -86,9 +95,11 @@ export default function AnalyticsPage() {
           return;
         }
 
-        const response = await fetch(`${API_BASE_URL}/results`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
+        const headers = { Authorization: `Bearer ${token}` };
+        const [response, coursesResponse] = await Promise.all([
+          fetch(`${API_BASE_URL}/results`, { headers }),
+          fetch(`${API_BASE_URL}/courses`, { headers }).catch(() => null),
+        ]);
         const contentType = response.headers.get('content-type') || '';
         if (!contentType.includes('application/json')) {
           throw new Error('Máy chủ không trả về dữ liệu JSON. Vui lòng kiểm tra API backend.');
@@ -97,6 +108,35 @@ export default function AnalyticsPage() {
         const result = await response.json();
         if (!response.ok || !result.success) {
           throw new Error(result.message || 'Không thể tải dữ liệu phân tích.');
+        }
+
+        let loadedCourseProgress: Array<{ courseTitle: string; progressPercent: number }> = [];
+        if (coursesResponse && coursesResponse.ok) {
+          const coursesJson = await coursesResponse.json().catch(() => null);
+          const primaryCourse = coursesJson?.data;
+          if (primaryCourse && typeof primaryCourse.title === 'string') {
+            const available: Array<{ id: number; title: string }> = Array.isArray(primaryCourse.availableCourses)
+              ? primaryCourse.availableCourses
+              : [{ id: primaryCourse.id, title: primaryCourse.title }];
+            const extraCourses = await Promise.all(
+              available
+                .filter((c) => c.id !== primaryCourse.id)
+                .map((c) =>
+                  fetch(`${API_BASE_URL}/courses?courseId=${c.id}`, { headers })
+                    .then((r) => (r.ok ? r.json() : null))
+                    .catch(() => null)
+                )
+            );
+            loadedCourseProgress = [
+              { courseTitle: primaryCourse.title, progressPercent: Number(primaryCourse.progressPercent) || 0 },
+              ...extraCourses
+                .filter((item) => item?.success && item?.data?.title)
+                .map((item) => ({
+                  courseTitle: String(item.data.title),
+                  progressPercent: Number(item.data.progressPercent) || 0,
+                })),
+            ];
+          }
         }
 
         const results = Array.isArray(result.data?.results) ? result.data.results : [];
@@ -154,19 +194,40 @@ export default function AnalyticsPage() {
             submittedAt: item.startTime,
           }));
 
-        const learningLogs: LearningLog[] = results.map((item: {
+        const studyLogs = Array.isArray(result.data?.studyLogs) ? result.data.studyLogs : [];
+        const lessonLogs: LearningLog[] = studyLogs.map((item: {
+          id: number;
+          date: string;
+          timeSpentSeconds: number;
+          title?: string;
+        }) => {
+          const sec = Math.max(0, Math.round(Number(item.timeSpentSeconds) || 0));
+          return {
+            id: `study-${item.id}`,
+            date: item.date,
+            secondsSpent: sec,
+            minutesSpent: sec > 0 ? Math.max(1, Math.round(sec / 60)) : 0,
+            entityType: item.title ? `Bài học: ${item.title}` : 'Bài học',
+          };
+        });
+        const attemptLogs: LearningLog[] = results.map((item: {
           attemptId: number;
           type: string;
           startTime: string;
           endTime: string | null;
-        }) => ({
-          id: item.attemptId,
-          date: item.startTime,
-          minutesSpent: Math.round(getTimeSpentSeconds(item) / 60),
-          entityType: item.type === 'Quiz' ? 'Quiz' : 'Bài tập',
-        }));
+        }) => {
+          const sec = getTimeSpentSeconds(item);
+          return {
+            id: `attempt-${item.attemptId}`,
+            date: item.startTime,
+            secondsSpent: sec,
+            minutesSpent: sec > 0 ? Math.max(1, Math.round(sec / 60)) : 0,
+            entityType: item.type === 'Quiz' ? 'Quiz' : 'Bài tập',
+          };
+        });
+        const learningLogs: LearningLog[] = [...lessonLogs, ...attemptLogs];
 
-        setData({ quizAttempts, exerciseSubmissions, learningLogs, courseProgress: [] });
+        setData({ quizAttempts, exerciseSubmissions, learningLogs, courseProgress: loadedCourseProgress });
       } catch (fetchError) {
         console.error('Lỗi tải dữ liệu phân tích:', fetchError);
         setError(fetchError instanceof Error ? fetchError.message : 'Không thể tải dữ liệu phân tích.');
@@ -209,9 +270,10 @@ export default function AnalyticsPage() {
   const totalExerciseMaxScore = exerciseSubmissions.reduce((sum, item) => sum + (item.maxScore || 0), 0);
   const exerciseAccuracy = totalExerciseMaxScore > 0 ? Math.round((totalExerciseScore / totalExerciseMaxScore) * 100) : 0;
   const exercisePassed = exerciseSubmissions.filter((item) => item.status === 'passed' || (item.score !== null && item.maxScore > 0 && item.score >= item.maxScore * 0.8)).length;
-  const totalLearningSeconds = learningLogs.reduce((sum, item) => sum + (item.minutesSpent || 0), 0) * 60;
-  const avgLearningMinutes = learningLogs.length > 0
-    ? Math.round(learningLogs.reduce((sum, item) => sum + (item.minutesSpent || 0), 0) / learningLogs.length)
+  const totalLearningSeconds = learningLogs.reduce((sum, item) => sum + (item.secondsSpent || 0), 0);
+  const activeTimeLogs = learningLogs.filter((item) => item.secondsSpent > 0);
+  const avgLearningMinutes = activeTimeLogs.length > 0
+    ? Math.max(1, Math.round(totalLearningSeconds / 60 / activeTimeLogs.length))
     : 0;
   const avgExerciseTime = exerciseSubmissions.length > 0
     ? Math.round(exerciseSubmissions.reduce((sum, item) => sum + (item.timeSpentSeconds || 0), 0) / exerciseSubmissions.length)
@@ -242,9 +304,10 @@ export default function AnalyticsPage() {
       };
 
       if (selectedMetric === 'time') {
-        value = learningLogs
+        const weekSeconds = learningLogs
           .filter((log) => inWeek(log.date))
-          .reduce((sum, log) => sum + (log.minutesSpent || 0), 0);
+          .reduce((sum, log) => sum + (log.secondsSpent || 0), 0);
+        value = weekSeconds > 0 ? Math.max(1, Math.round(weekSeconds / 60)) : 0;
       } else if (selectedMetric === 'quiz') {
         const attempts = quizAttempts.filter((attempt) => inWeek(attempt.submittedAt));
         correct = attempts.filter((attempt) => attempt.passed).length;
@@ -302,7 +365,7 @@ export default function AnalyticsPage() {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-4 sm:p-5">
           <Clock3 size={16} strokeWidth={1.5} className="text-[var(--color-cyan)]" aria-hidden="true" />
-          <p className="mt-3 text-xl font-medium tabular-nums text-[var(--color-ink)] sm:text-2xl">{Math.round(totalLearningSeconds / 3600)}h</p>
+          <p className="mt-3 text-xl font-medium tabular-nums text-[var(--color-ink)] sm:text-2xl">{formatTotalStudyTime(totalLearningSeconds)}</p>
           <p className="mt-1 text-xs text-[var(--color-secondary)]">Tổng thời gian học</p>
         </div>
         <div className="rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-4 sm:p-5">

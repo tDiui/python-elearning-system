@@ -47,6 +47,23 @@ export default function LoginPage() {
           return;
         }
 
+        const actualRoleGroup: 'student' | 'teacher' | 'admin' =
+          normalizedRole.includes('admin') || normalizedRole.includes('quan tri vien')
+            ? 'admin'
+            : normalizedRole.includes('giang vien') || normalizedRole.includes('teacher')
+              ? 'teacher'
+              : 'student';
+
+        if (actualRoleGroup !== activeRole) {
+          localStorage.removeItem('token');
+          localStorage.removeItem('user');
+          setMessage({
+            type: 'error',
+            text: `Tài khoản này thuộc vai trò ${roleConfig[actualRoleGroup].label}. Vui lòng chọn đúng vai trò trước khi đăng nhập.`
+          });
+          return;
+        }
+
         setMessage({ type: 'success', text: 'Đăng nhập thành công, đang vào hệ thống...' });
 
         localStorage.setItem('token', data.token);

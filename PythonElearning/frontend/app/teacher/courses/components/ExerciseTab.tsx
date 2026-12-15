@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { ArrowLeft, Clock3, Pencil, Plus, Trash2 } from 'lucide-react';
 
 type ExerciseSubtype = 'code' | 'multipleChoice' | 'theory';
@@ -18,6 +18,7 @@ interface Exercise {
 // Thêm các Props để nhận bộ lọc và gửi thống kê ra ngoài
 interface ExerciseStats { easy: number; medium: number; hard: number; published: number; draft: number; }
 interface ExerciseTabProps {
+  courseId: number;
   onAddExercise: () => void;
   filterDifficulty: 'All' | 'Easy' | 'Medium' | 'Hard';
   setFilterDifficulty: (val: 'All' | 'Easy' | 'Medium' | 'Hard') => void;
@@ -27,7 +28,7 @@ interface ExerciseTabProps {
 }
 
 export default function ExerciseTab({ 
-  onAddExercise, filterDifficulty, setFilterDifficulty, 
+  courseId, onAddExercise, filterDifficulty, setFilterDifficulty, 
   filterStatus, setFilterStatus, onStatsChange 
 }: ExerciseTabProps) {
   
@@ -36,14 +37,15 @@ export default function ExerciseTab({
   const [activeExercise, setActiveExercise] = useState<Exercise | null>(null);
   const [activeSubtype, setActiveSubtype] = useState<ExerciseSubtype>('code');
 
-  const fetchExercises = async () => {
+  const fetchExercises = useCallback(async () => {
     try {
       const token = localStorage.getItem('token');
-      const res = await fetch('http://localhost:5000/api/teacher/exercises', { headers: { Authorization: `Bearer ${token}` } });
+      const query = courseId > 0 ? `?courseId=${courseId}` : '';
+      const res = await fetch(`http://localhost:5000/api/teacher/exercises${query}`, { headers: { Authorization: `Bearer ${token}` } });
       const data = await res.json();
       if (data.success) setExercises(data.data);
     } catch (err) { console.error(err); } finally { setLoading(false); }
-  };
+  }, [courseId]);
 
   // Hàm xử lý xóa Bài tập
   const handleDeleteExercise = async (id: number, title: string) => {
@@ -67,7 +69,7 @@ export default function ExerciseTab({
   useEffect(() => { 
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void fetchExercises(); 
-  }, []);
+  }, [fetchExercises]);
 
   // Gửi thống kê đếm số lượng ra ngoài page.tsx mỗi khi dữ liệu thay đổi
   useEffect(() => {

@@ -1,10 +1,40 @@
 "use client";
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { BarChart3, Bell, BookOpen, ClipboardCheck, Compass, LayoutDashboard, Map, Search, UserRound, Zap } from 'lucide-react';
 import AccountMenu from '../../components/AccountMenu';
+
+const normalizeRole = (role: string) => role
+  .trim()
+  .toLowerCase()
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '');
+
+const subscribeToAuth = (callback: () => void) => {
+  window.addEventListener('storage', callback);
+  window.addEventListener('account-profile-updated', callback);
+  return () => {
+    window.removeEventListener('storage', callback);
+    window.removeEventListener('account-profile-updated', callback);
+  };
+};
+
+const getStudentAuthSnapshot = () => {
+  const token = localStorage.getItem('token');
+  const storedUser = localStorage.getItem('user');
+  if (!token || !storedUser) return 'guest';
+
+  try {
+    const user = JSON.parse(storedUser) as { fullName?: string; role?: string };
+    const role = normalizeRole(user.role || '');
+    if (!['student', 'sinh vien'].includes(role)) return 'invalid';
+    return `ready:${user.fullName || 'Student'}`;
+  } catch {
+    return 'guest';
+  }
+};
 
 const subscribeToHydration = () => () => {};
 const getClientHydrationSnapshot = () => true;
@@ -12,6 +42,10 @@ const getServerHydrationSnapshot = () => false;
 
 export default function StudentLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const isPublicExploreRoute = pathname === '/student/explore' || pathname.startsWith('/student/explore/');
+  const authSnapshot = useSyncExternalStore(subscribeToAuth, getStudentAuthSnapshot, () => 'loading');
+  const isUnauthorized = !isPublicExploreRoute && !authSnapshot.startsWith('ready:');
 
   const [userName, setUserName] = useState('Student');
   const [notificationCount, setNotificationCount] = useState(0);
@@ -20,6 +54,12 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
     getClientHydrationSnapshot,
     getServerHydrationSnapshot
   );
+
+  useEffect(() => {
+    if (authSnapshot !== 'loading' && isUnauthorized) {
+      router.replace('/login');
+    }
+  }, [authSnapshot, isUnauthorized, router]);
 
   useEffect(() => {
     const fetchStudentProfile = async () => {
@@ -69,8 +109,16 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
     { title: 'Profile', path: '/student/profile', Icon: UserRound },
   ];
 
+  if (!isPublicExploreRoute && (authSnapshot === 'loading' || isUnauthorized)) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[var(--color-page)] text-sm font-medium text-[var(--color-secondary)]">
+        Đang xác thực tài khoản học viên...
+      </div>
+    );
+  }
+
   return (
-    <div className="flex h-screen bg-[var(--color-page)]">
+    <div className="flex h-screen w-full bg-[var(--color-page)]">
       <aside className="z-10 flex w-64 shrink-0 flex-col justify-between border-r border-[var(--color-line)] bg-[var(--color-surface)]">
         <div>
           <div className="flex h-16 items-center border-b border-[var(--color-line)] px-6">
@@ -142,7 +190,7 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
         </div>
       </aside>
 
-      <main className="flex flex-1 flex-col overflow-hidden">
+      <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <header className="flex h-16 shrink-0 items-center justify-between border-b border-[var(--color-line)] bg-[var(--color-surface)] px-8">
           <div className="relative w-80">
             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-muted)]">

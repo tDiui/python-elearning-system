@@ -1,6 +1,7 @@
 const { prisma, Prisma } = require('./student.shared');
 const { syncCourseCompletion } = require('../../utils/courseCompletion');
 const { updateTopicProgress } = require('../../services/learningProgressService');
+const { runPythonTests } = require('./student.exercise');
 
 const getStudentQuizzes = async (req, res) => {
   try {
@@ -244,7 +245,8 @@ const submitStudentQuiz = async (req, res) => {
   try {
     const studentId = req.user.userId;
     const quizId = Number.parseInt(req.params.id, 10);
-    const { answers } = req.body;
+    const { answers, timeSpentSeconds } = req.body;
+    const safeSeconds = Math.min(7200, Math.max(0, Math.round(Number(timeSpentSeconds) || 0)));
 
     if (!Number.isInteger(quizId) || quizId <= 0 || !Array.isArray(answers)) {
       return res.status(400).json({ success: false, message: 'Dữ liệu nộp bài không hợp lệ' });
@@ -480,10 +482,11 @@ const submitStudentQuiz = async (req, res) => {
       }
 
       let topicId = quiz.TopicID || quiz.Lessons?.LessonTopics[0]?.TopicID;
+      const chapterTopicName = (quiz.Lessons?.Chapters?.Title || 'General Programming').slice(0, 150);
 
       if (!topicId) {
         const topic = await tx.knowledgeTopics.findFirst({
-          where: { CourseID: courseId },
+          where: { CourseID: courseId, TopicName: chapterTopicName },
           select: { TopicID: true }
         });
         topicId = topic?.TopicID;
@@ -493,7 +496,7 @@ const submitStudentQuiz = async (req, res) => {
         const topic = await tx.knowledgeTopics.create({
           data: {
             CourseID: courseId,
-            TopicName: (quiz.Lessons?.Chapters?.Title || 'General Programming').slice(0, 150),
+            TopicName: chapterTopicName,
             Description: quiz.Lessons?.Title || 'Chủ đề của bài kiểm tra'
           },
           select: { TopicID: true }
@@ -604,11 +607,14 @@ const submitStudentQuiz = async (req, res) => {
         data: { MaxScore: maxScore, TopicID: topicId }
       });
 
+      const startedAt = activeAttempt?.StartTime
+        ? new Date(activeAttempt.StartTime)
+        : new Date(submittedAt.getTime() - safeSeconds * 1000);
       const attempt = await tx.testAttempts.create({
         data: {
           UserID: studentId,
           ExerciseID: quiz.ExerciseID,
-          StartTime: submittedAt,
+          StartTime: startedAt,
           EndTime: submittedAt,
           TotalScore: scoreEarned,
           GradingStatus: isManualGrading || hasEssay ? 'PendingReview' : 'Published'
@@ -631,10 +637,9 @@ const submitStudentQuiz = async (req, res) => {
           LessonID: quiz.LessonID,
           ExerciseID: quiz.ExerciseID,
           ActionType: 'Submit Quiz',
-          TimeSpentSeconds: 0,
+          TimeSpentSeconds: safeSeconds,
           Score: scoreEarned,
-          IsCompleted: true,
-          CreatedAt: submittedAt
+          IsCompleted: true
         }
       });
 
@@ -719,39 +724,62 @@ const getStudentResults = async (req, res) => {
     const where = { UserID: studentId };
     if (Number.isInteger(exerciseId) && exerciseId > 0) where.ExerciseID = exerciseId;
 
-    const attempts = await prisma.testAttempts.findMany({
-      where,
-      include: {
-        Exercises: {
-          select: {
-            ExerciseID: true,
-            Title: true,
-            Type: true,
-            MaxScore: true,
-            QuizConfig: true,
-            Lessons: {
-              select: {
-                Title: true,
-                Chapters: {
-                  select: {
-                    Title: true,
-                    Courses: { select: { Title: true } }
+    const [attempts, rawStudyActivities, clockRows] = await Promise.all([
+      prisma.testAttempts.findMany({
+        where,
+        include: {
+          Exercises: {
+            select: {
+              ExerciseID: true,
+              Title: true,
+              Type: true,
+              MaxScore: true,
+              QuizConfig: true,
+              Lessons: {
+                select: {
+                  Title: true,
+                  Chapters: {
+                    select: {
+                      Title: true,
+                      Courses: { select: { Title: true } }
+                    }
                   }
                 }
               }
             }
-          }
+          },
+          Submissions: { select: { IsCorrect: true } }
         },
-        Submissions: { select: { IsCorrect: true } }
-      },
-      orderBy: { StartTime: 'desc' }
-    });
+        orderBy: { StartTime: 'desc' }
+      }),
+      where.ExerciseID
+        ? Promise.resolve([])
+        : prisma.learningActivities.findMany({
+            where: {
+              UserID: studentId,
+              ExerciseID: null,
+              TimeSpentSeconds: { gt: 0 }
+            },
+            include: { Lessons: { select: { Title: true } } },
+            orderBy: { CreatedAt: 'desc' }
+          }),
+      prisma.$queryRaw`SELECT SYSDATETIME() AS localNow, SYSUTCDATETIME() AS utcNow`
+    ]);
+    const dbOffsetMs = clockRows?.[0]
+      ? Math.round((new Date(clockRows[0].localNow).getTime() - new Date(clockRows[0].utcNow).getTime()) / 60000) * 60000
+      : 0;
+    const studyLogs = rawStudyActivities.map((act) => ({
+      id: Number(act.ActivityID),
+      date: new Date(new Date(act.CreatedAt).getTime() - dbOffsetMs),
+      timeSpentSeconds: Number(act.TimeSpentSeconds) || 0,
+      title: act.Lessons?.Title || 'Bài học'
+    }));
 
     const results = attempts.map((attempt) => {
       const exercise = attempt.Exercises;
       const isQuiz = exercise.Type === 'Quiz';
       const gradingStatus = isQuiz ? attempt.GradingStatus : null;
-      const awaitingEssayGrade = isQuiz && ['Pending', 'Draft'].includes(gradingStatus);
+      const awaitingEssayGrade = isQuiz && ['Pending', 'PendingReview', 'Draft'].includes(gradingStatus);
       const configuredMaxScore = Number(exercise.MaxScore) || 10;
       const rawScore = Number(attempt.TotalScore) || 0;
       const isLegacyHundredPointQuiz = isQuiz && rawScore > 10;
@@ -813,7 +841,8 @@ const getStudentResults = async (req, res) => {
             ? Number(((passedCount / scoredResults.length) * 100).toFixed(1))
             : 0
         },
-        results
+        results,
+        studyLogs
       }
     });
   } catch (error) {
@@ -865,7 +894,7 @@ const getStudentQuizResultDetail = async (req, res) => {
     }
     if (
       attempt.Exercises.Type === 'Quiz' &&
-      ['Pending', 'Draft'].includes(attempt.GradingStatus) &&
+      ['Pending', 'PendingReview', 'Draft'].includes(attempt.GradingStatus) &&
       attempt.Submissions.some((submission) => submission.TestQuestions.QuestionType === 'essay')
     ) {
       return res.status(409).json({ success: false, message: 'Kết quả đang chờ giảng viên chấm và công bố' });
