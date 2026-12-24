@@ -40,7 +40,7 @@ export default function StudentExercisesPage() {
           return;
         }
 
-        const response = await fetch('http://localhost:5000/api/student/exercises', {
+        const response = await fetch('/api/student/exercises', {
           headers: { Authorization: `Bearer ${token}` },
         });
         const contentType = response.headers.get('content-type') || '';

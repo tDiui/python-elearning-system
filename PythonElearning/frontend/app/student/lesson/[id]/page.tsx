@@ -145,8 +145,8 @@ export default function LessonPage({ params }: { params: Promise<{ id: string }>
         if (!token) return router.push('/login');
 
         const [lessonRes, courseRes] = await Promise.all([
-          fetch(`http://localhost:5000/api/student/lesson?id=${id}`, { headers: { Authorization: `Bearer ${token}` } }),
-          fetch(`http://localhost:5000/api/student/courses`, { headers: { Authorization: `Bearer ${token}` } })
+          fetch(`/api/student/lesson?id=${id}`, { headers: { Authorization: `Bearer ${token}` } }),
+          fetch(`/api/student/courses`, { headers: { Authorization: `Bearer ${token}` } })
         ]);
 
         const lessonData = await lessonRes.json();
@@ -156,7 +156,7 @@ export default function LessonPage({ params }: { params: Promise<{ id: string }>
           setLessonAccessError('');
           setLesson(lessonData.data);
           const matchingCourseRes = await fetch(
-            `http://localhost:5000/api/student/courses?courseId=${lessonData.data.courseId}`,
+            `/api/student/courses?courseId=${lessonData.data.courseId}`,
             { headers: { Authorization: `Bearer ${token}` } }
           );
           const matchingCourseData = await matchingCourseRes.json();
@@ -197,7 +197,7 @@ export default function LessonPage({ params }: { params: Promise<{ id: string }>
     const sendTime = async (seconds: number, keepalive = false) => {
       if (!token || !active) return;
       try {
-        const response = await fetch(`http://localhost:5000/api/student/lesson/${lesson.id}/time`, {
+        const response = await fetch(`/api/student/lesson/${lesson.id}/time`, {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${token}`,
@@ -276,7 +276,7 @@ export default function LessonPage({ params }: { params: Promise<{ id: string }>
         if (!token) {
           throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để xem slide.');
         }
-        const response = await fetch(`http://localhost:5000${slideUrl}`, {
+        const response = await fetch(`${slideUrl}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (!response.ok) {
@@ -312,7 +312,7 @@ export default function LessonPage({ params }: { params: Promise<{ id: string }>
       return;
     }
     try {
-      const response = await fetch(`http://localhost:5000${lesson.slideOriginalUrl}`, {
+      const response = await fetch(`${lesson.slideOriginalUrl}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!response.ok) {
@@ -344,7 +344,7 @@ export default function LessonPage({ params }: { params: Promise<{ id: string }>
 
     setCompleting(true);
     try {
-      const response = await fetch(`http://localhost:5000/api/student/lesson/${lesson.id}/complete`, {
+      const response = await fetch(`/api/student/lesson/${lesson.id}/complete`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
       });

@@ -124,7 +124,7 @@ type QuizResultDetail = {
 
 type AnswerValue = string | boolean | null;
 
-const API_BASE_URL = 'http://localhost:5000/api/student';
+const API_BASE_URL = '/api/student';
 
 const fetchJson = async <T,>(input: string, init?: RequestInit) => {
   const response = await fetch(input, init);

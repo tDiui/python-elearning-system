@@ -45,7 +45,7 @@ export default function TeacherNotificationsPage() {
       try {
         const token = localStorage.getItem('token');
         if (!token) throw new Error('Vui lòng đăng nhập lại.');
-        const response = await fetch('http://localhost:5000/api/teacher/notification-courses', {
+        const response = await fetch('/api/teacher/notification-courses', {
           headers: { Authorization: `Bearer ${token}` }
         });
         const payload = await response.json();
@@ -71,7 +71,7 @@ export default function TeacherNotificationsPage() {
       try {
         const token = localStorage.getItem('token');
         if (!token) throw new Error('Vui lòng đăng nhập lại.');
-        const response = await fetch(`http://localhost:5000/api/teacher/notification-courses/${courseId}/students`, {
+        const response = await fetch(`/api/teacher/notification-courses/${courseId}/students`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         const payload = await response.json();
@@ -110,7 +110,7 @@ export default function TeacherNotificationsPage() {
     try {
       const token = localStorage.getItem('token');
       if (!token) throw new Error('Vui lòng đăng nhập lại.');
-      const response = await fetch('http://localhost:5000/api/teacher/notifications', {
+      const response = await fetch('/api/teacher/notifications', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

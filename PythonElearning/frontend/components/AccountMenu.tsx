@@ -26,7 +26,7 @@ type AccountResponse = {
   data?: Account;
 };
 
-const API_ENDPOINT = 'http://localhost:5000/api/auth/profile';
+const API_ENDPOINT = '/api/auth/profile';
 
 export default function AccountMenu({
   fullName,
@@ -214,7 +214,7 @@ export default function AccountMenu({
     setError('');
     setSuccessMessage('');
     try {
-      const response = await fetch('http://localhost:5000/api/auth/password', {
+      const response = await fetch('/api/auth/password', {
         method: 'PUT',
         headers: {
           Authorization: `Bearer ${token}`,

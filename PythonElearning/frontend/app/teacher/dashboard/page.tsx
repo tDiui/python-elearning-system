@@ -63,7 +63,7 @@ export default function TeacherDashboard() {
         }
 
         const query = selectedCourseId ? `?courseId=${selectedCourseId}` : '';
-        const response = await fetch(`http://localhost:5000/api/teacher/dashboard${query}`, {
+        const response = await fetch(`/api/teacher/dashboard${query}`, {
           headers: { 'Authorization': `Bearer ${token}` }
         });
 

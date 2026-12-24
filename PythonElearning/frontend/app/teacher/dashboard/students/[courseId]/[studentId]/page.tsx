@@ -59,7 +59,7 @@ export default function StudentProgressPage() {
         const token = localStorage.getItem('token');
         if (!token) throw new Error('Phiên đăng nhập không hợp lệ.');
         const response = await fetch(
-          `http://localhost:5000/api/teacher/courses/${params.courseId}/students/${params.studentId}/progress`,
+          `/api/teacher/courses/${params.courseId}/students/${params.studentId}/progress`,
           { headers: { Authorization: 'Bearer ' + token } }
         );
         const payload = await response.json();

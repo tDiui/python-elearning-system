@@ -111,7 +111,7 @@ export default function StudentDashboard() {
           return;
         }
 
-        const response = await fetch('http://localhost:5000/api/student/dashboard', {
+        const response = await fetch('/api/student/dashboard', {
           headers: { 'Authorization': `Bearer ${token}` }
         });
 
@@ -149,7 +149,7 @@ export default function StudentDashboard() {
       }
 
       const response = await fetch(
-        `http://localhost:5000/api/student/dashboard?courseId=${encodeURIComponent(courseId)}`,
+        `/api/student/dashboard?courseId=${encodeURIComponent(courseId)}`,
         { headers: { Authorization: ['Bearer', token].join(' ') } }
       );
       const result = await response.json();

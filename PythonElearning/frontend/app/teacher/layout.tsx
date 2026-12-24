@@ -58,7 +58,7 @@ export default function TeacherLayout({ children }: { children: React.ReactNode 
           return;
         }
 
-        const response = await fetch('http://localhost:5000/api/teacher/layout', {
+        const response = await fetch('/api/teacher/layout', {
           headers: {
             Authorization: `Bearer ${token}`,
           },

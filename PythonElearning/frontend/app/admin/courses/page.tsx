@@ -68,7 +68,7 @@ const getTokenSnapshot = () => localStorage.getItem('token') || '';
 async function adminRequest<T>(path: string, init: RequestInit = {}): Promise<ApiResponse<T>> {
   const token = localStorage.getItem('token');
   if (!token) throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
-  const response = await fetch(`http://localhost:5000/api/admin${path}`, {
+  const response = await fetch(`/api/admin${path}`, {
     ...init,
     headers: {
       'Content-Type': 'application/json',

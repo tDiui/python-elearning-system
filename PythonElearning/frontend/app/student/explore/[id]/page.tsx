@@ -37,7 +37,7 @@ export default function ExploreCourseDetailPage({ params }: { params: Promise<{ 
     let active = true;
     const fetchCourse = async () => {
       try {
-        const response = await fetch(`http://localhost:5000/api/student/explore/${id}`);
+        const response = await fetch(`/api/student/explore/${id}`);
         const payload = await response.json();
         if (!response.ok || !payload.success) {
           throw new Error(payload.message || 'Không thể tải thông tin khóa học.');
@@ -48,7 +48,7 @@ export default function ExploreCourseDetailPage({ params }: { params: Promise<{ 
         const token = localStorage.getItem('token');
         if (token) {
           setIsAuthenticated(true);
-          const enrollmentResponse = await fetch(`http://localhost:5000/api/student/explore/${id}/enrollment`, {
+          const enrollmentResponse = await fetch(`/api/student/explore/${id}/enrollment`, {
             headers: { Authorization: `Bearer ${token}` },
           });
           const enrollmentPayload = await enrollmentResponse.json();
@@ -82,7 +82,7 @@ export default function ExploreCourseDetailPage({ params }: { params: Promise<{ 
     setSubmitting(true);
     setError('');
     try {
-      const response = await fetch('http://localhost:5000/api/student/enroll', {
+      const response = await fetch('/api/student/enroll', {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${token}`,

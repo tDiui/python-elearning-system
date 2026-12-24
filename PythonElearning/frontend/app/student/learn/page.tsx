@@ -63,7 +63,7 @@ function LearnPageContent() {
           return;
         }
 
-        const response = await fetch(`http://localhost:5000/api/student/learn?id=${lessonId}`, {
+        const response = await fetch(`/api/student/learn?id=${lessonId}`, {
           headers: { Authorization: `Bearer ${token}` }
         });
 

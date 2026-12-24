@@ -17,7 +17,7 @@ import {
   Target,
 } from 'lucide-react';
 
-const API_BASE_URL = 'http://localhost:5000/api/student';
+const API_BASE_URL = '/api/student';
 const GENERATE_PATH_ENDPOINT = `${API_BASE_URL}/learning-path/generate`;
 
 type ApiResponse<T> = {

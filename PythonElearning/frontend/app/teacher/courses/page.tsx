@@ -121,7 +121,7 @@ const fetchCourseData = useCallback(async () => {
       if (!token) return router.push('/login');
 
       const query = selectedCourseId ? `?courseId=${selectedCourseId}` : '';
-      const response = await fetch(`http://localhost:5000/api/teacher/course-management${query}`, {
+      const response = await fetch(`/api/teacher/course-management${query}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const result = await response.json();
@@ -161,7 +161,7 @@ const fetchCourseData = useCallback(async () => {
       const token = localStorage.getItem('token');
       if (!token) return router.push('/login');
 
-      const response = await fetch('http://localhost:5000/api/teacher/categories', {
+      const response = await fetch('/api/teacher/categories', {
         headers: { Authorization: `Bearer ${token}` }
       });
       const result = await response.json();
@@ -195,7 +195,7 @@ const fetchCourseData = useCallback(async () => {
     setIsUpdatingLessonStatus(true);
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch(`http://localhost:5000/api/teacher/lesson/${activeLesson.id}/status`, {
+      const response = await fetch(`/api/teacher/lesson/${activeLesson.id}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ status: nextStatus }),
@@ -225,7 +225,7 @@ const fetchCourseData = useCallback(async () => {
     setIsSavingDuration(true);
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch(`http://localhost:5000/api/teacher/lesson/${activeLesson.id}`, {
+      const response = await fetch(`/api/teacher/lesson/${activeLesson.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ durationMinutes }),
@@ -309,7 +309,7 @@ const handleSaveModal = async () => {
     }
 
     try {
-      const response = await fetch(`http://localhost:5000${endpoint}`, {
+      const response = await fetch(`${endpoint}`, {
         method,
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify(payload)
@@ -342,7 +342,7 @@ const handleSaveModal = async () => {
     if (!activeLessonId) return;
     try {
       const token = localStorage.getItem('token');
-      const res = await fetch(`http://localhost:5000/api/teacher/lesson/${activeLessonId}`, {
+      const res = await fetch(`/api/teacher/lesson/${activeLessonId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ [field]: value })
@@ -369,7 +369,7 @@ const handleSaveModal = async () => {
         return;
       }
 
-      const response = await fetch(`http://localhost:5000/api/teacher/lesson/${activeLessonId}`, {
+      const response = await fetch(`/api/teacher/lesson/${activeLessonId}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -407,7 +407,7 @@ const handleSaveModal = async () => {
         router.push('/login');
         return;
       }
-      const response = await fetch(`http://localhost:5000/api/teacher/lesson/${activeLessonId}`, {
+      const response = await fetch(`/api/teacher/lesson/${activeLessonId}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
@@ -442,7 +442,7 @@ const handleSaveModal = async () => {
 
       const formData = new FormData();
       formData.append('file', slideFile);
-      const response = await fetch(`http://localhost:5000/api/teacher/lesson/${activeLessonId}/slide`, {
+      const response = await fetch(`/api/teacher/lesson/${activeLessonId}/slide`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
         body: formData,
@@ -472,7 +472,7 @@ const handleSaveModal = async () => {
         router.push('/login');
         return;
       }
-      const response = await fetch(`http://localhost:5000${url}`, {
+      const response = await fetch(`${url}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!response.ok) {
@@ -495,7 +495,7 @@ const handleSaveModal = async () => {
     if (!window.confirm('Bạn có chắc chắn muốn xóa Chapter này và TOÀN BỘ bài học bên trong không?')) return;
     try {
       const token = localStorage.getItem('token');
-      await fetch(`http://localhost:5000/api/teacher/chapter/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+      await fetch(`/api/teacher/chapter/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
       fetchCourseData();
     } catch (error) { console.error('Lỗi xóa Chapter:', error); }
   };
@@ -504,7 +504,7 @@ const handleSaveModal = async () => {
     if (!window.confirm('Bạn có chắc chắn muốn xóa Bài học này không?')) return;
     try {
       const token = localStorage.getItem('token');
-      await fetch(`http://localhost:5000/api/teacher/lesson/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+      await fetch(`/api/teacher/lesson/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
       if (activeLessonId === id) {
         setActiveLessonId(null);
         resetLessonEditors();
@@ -518,7 +518,7 @@ const handleSaveModal = async () => {
     if (!window.confirm('Xóa bài tập này?')) return;
     try {
       const token = localStorage.getItem('token');
-      await fetch(`http://localhost:5000/api/teacher/exercise/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+      await fetch(`/api/teacher/exercise/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
       fetchCourseData();
     } catch (error) { console.error('Lỗi xóa Bài tập:', error); }
   };
@@ -579,7 +579,7 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
       const endpoint = type === 'chapters'
         ? `/api/teacher/course/${parentId}/chapters/order`
         : `/api/teacher/chapter/${parentId}/lessons/order`;
-      const response = await fetch(`http://localhost:5000${endpoint}`, {
+      const response = await fetch(`${endpoint}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify(type === 'chapters'
@@ -622,7 +622,7 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
         router.push('/login');
         return;
       }
-      const response = await fetch(`http://localhost:5000/api/teacher/course/${courseData.id}`, {
+      const response = await fetch(`/api/teacher/course/${courseData.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
@@ -675,7 +675,7 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
       }
       const isEdit = categoryMode === 'edit';
       const endpoint = isEdit ? `/api/teacher/categories/${selectedCategoryId}` : '/api/teacher/categories';
-      const response = await fetch(`http://localhost:5000${endpoint}`, {
+      const response = await fetch(`${endpoint}`, {
         method: isEdit ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ name, description: categoryDescriptionInput.trim() }),
@@ -709,7 +709,7 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
         router.push('/login');
         return;
       }
-      const response = await fetch(`http://localhost:5000/api/teacher/categories/${selectedCategoryId}`, {
+      const response = await fetch(`/api/teacher/categories/${selectedCategoryId}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -740,7 +740,7 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
         router.push('/login');
         return;
       }
-      const response = await fetch(`http://localhost:5000/api/teacher/course/${courseData.id}/status`, {
+      const response = await fetch(`/api/teacher/course/${courseData.id}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ status: nextStatus }),
@@ -764,7 +764,7 @@ const openModal = (type: ModalType, chapterId?: number | null, lessonId?: number
         router.push('/login');
         return;
       }
-      const response = await fetch(`http://localhost:5000/api/teacher/course/${courseData.id}`, {
+      const response = await fetch(`/api/teacher/course/${courseData.id}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` },
       });

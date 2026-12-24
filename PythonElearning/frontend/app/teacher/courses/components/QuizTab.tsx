@@ -113,7 +113,7 @@ export default function QuizTab({ courseId, onAddQuiz }: QuizTabProps) {
     try {
       const token = localStorage.getItem('token');
       const query = courseId > 0 ? `?courseId=${courseId}` : '';
-      const res = await fetch(`http://localhost:5000/api/teacher/quizzes${query}`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await fetch(`/api/teacher/quizzes${query}`, { headers: { Authorization: `Bearer ${token}` } });
       const data = await res.json();
       if (data.success) setQuizzes(data.data);
     } catch (err) { console.error(err); } finally { setLoading(false); }
@@ -124,7 +124,7 @@ export default function QuizTab({ courseId, onAddQuiz }: QuizTabProps) {
     
     try {
       const token = localStorage.getItem('token');
-      const res = await fetch(`http://localhost:5000/api/teacher/exercise/${id}`, {
+      const res = await fetch(`/api/teacher/exercise/${id}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -166,7 +166,7 @@ export default function QuizTab({ courseId, onAddQuiz }: QuizTabProps) {
          payload.title = value;
       }
 
-      const response = await fetch(`http://localhost:5000/api/teacher/exercise/${activeQuiz.id}`, {
+      const response = await fetch(`/api/teacher/exercise/${activeQuiz.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify(payload)
@@ -221,7 +221,7 @@ export default function QuizTab({ courseId, onAddQuiz }: QuizTabProps) {
     setAttemptsLoading(true);
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch(`http://localhost:5000/api/teacher/quiz/${quiz.id}/attempts`, {
+      const response = await fetch(`/api/teacher/quiz/${quiz.id}/attempts`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const payload = await response.json();
@@ -244,7 +244,7 @@ export default function QuizTab({ courseId, onAddQuiz }: QuizTabProps) {
     try {
       const token = localStorage.getItem('token');
       const response = await fetch(
-        `http://localhost:5000/api/teacher/quiz/${attemptsQuiz.id}/attempts/${attemptId}`,
+        `/api/teacher/quiz/${attemptsQuiz.id}/attempts/${attemptId}`,
         { headers: { Authorization: `Bearer ${token}` } }
       );
       const payload = await response.json();
@@ -265,7 +265,7 @@ export default function QuizTab({ courseId, onAddQuiz }: QuizTabProps) {
     if (!activeAttempt) return;
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch(`http://localhost:5000/api/teacher/attempt/${activeAttempt.attemptId}/note`, {
+      const response = await fetch(`/api/teacher/attempt/${activeAttempt.attemptId}/note`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ note: activeAttempt.instructorFeedback })

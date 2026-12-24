@@ -49,7 +49,7 @@ export default function ExplorePage() {
       if (instructorId) params.set('instructorId', String(instructorId));
 
       try {
-        const response = await fetch(`http://localhost:5000/api/student/explore?${params}`, {
+        const response = await fetch(`/api/student/explore?${params}`, {
           signal: controller.signal,
         });
         const payload = await response.json();

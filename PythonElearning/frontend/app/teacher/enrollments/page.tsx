@@ -34,7 +34,7 @@ export default function EnrollmentsPage() {
     try {
       const token = localStorage.getItem('token');
       const query = selectedCourseId ? `?courseId=${selectedCourseId}` : '';
-      const res = await fetch(`http://localhost:5000/api/teacher/enrollments${query}`, {
+      const res = await fetch(`/api/teacher/enrollments${query}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       const data = await res.json();
@@ -58,7 +58,7 @@ export default function EnrollmentsPage() {
 
     try {
       const token = localStorage.getItem('token');
-      const res = await fetch(`http://localhost:5000/api/teacher/enrollments/${id}/status`, {
+      const res = await fetch(`/api/teacher/enrollments/${id}/status`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ status: newStatus })
@@ -79,7 +79,7 @@ export default function EnrollmentsPage() {
     setActionError('');
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch(`http://localhost:5000/api/teacher/courses/${selectedCourseId}/students`, {
+      const response = await fetch(`/api/teacher/courses/${selectedCourseId}/students`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
         body: JSON.stringify({ studentId: newStudentId.trim() })
@@ -100,7 +100,7 @@ export default function EnrollmentsPage() {
     setActionError('');
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch(`http://localhost:5000/api/teacher/enrollments/${enrollment.id}`, {
+      const response = await fetch(`/api/teacher/enrollments/${enrollment.id}`, {
         method: 'DELETE',
         headers: { Authorization: 'Bearer ' + token }
       });
