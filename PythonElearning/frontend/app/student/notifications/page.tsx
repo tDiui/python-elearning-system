@@ -98,7 +98,7 @@ export default function StudentNotificationsPage() {
           return;
         }
 
-        const response = await fetch('http://localhost:5000/api/student/notifications', {
+        const response = await fetch('/api/student/notifications', {
           headers: { Authorization: `Bearer ${token}` }
         });
         const result = await response.json();
@@ -141,7 +141,7 @@ export default function StudentNotificationsPage() {
     if (unreadCount === 0) return;
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch('http://localhost:5000/api/student/notifications/read-all', {
+      const response = await fetch('/api/student/notifications/read-all', {
         method: 'PUT',
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -158,7 +158,7 @@ export default function StudentNotificationsPage() {
   const markAsRead = async (id: number) => {
     try {
       const token = localStorage.getItem('token');
-      const response = await fetch(`http://localhost:5000/api/student/notifications/${id}/read`, {
+      const response = await fetch(`/api/student/notifications/${id}/read`, {
         method: 'PUT',
         headers: { Authorization: `Bearer ${token}` }
       });

@@ -7,7 +7,13 @@ const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
 
 const app = express();
-const allowedOrigins = [process.env.FRONTEND_URL].filter(Boolean).map((origin) => origin.replace(/\/$/, ''));
+app.set('trust proxy', 1);
+const allowedOrigins = [
+  process.env.FRONTEND_URL,
+  ...(process.env.CORS_ORIGINS || '').split(','),
+]
+  .map((origin) => origin && origin.trim().replace(/\/$/, ''))
+  .filter(Boolean);
 app.use(cors({
   origin: (origin, callback) => {
     if (!origin || allowedOrigins.includes(origin.replace(/\/$/, ''))) {

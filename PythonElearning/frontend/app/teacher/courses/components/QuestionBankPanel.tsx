@@ -54,7 +54,7 @@ export default function QuestionBankPanel({ courseId, mode, onClose, onSelectQue
     try {
       const token = localStorage.getItem('token');
       const response = await fetch(
-        `http://localhost:5000/api/teacher/question-bank?courseId=${courseId}`,
+        `/api/teacher/question-bank?courseId=${courseId}`,
         { headers: { Authorization: `Bearer ${token}` } }
       );
       const payload = await response.json();
@@ -84,8 +84,8 @@ export default function QuestionBankPanel({ courseId, mode, onClose, onSelectQue
       const isEditing = Boolean(draft.id);
       const response = await fetch(
         isEditing
-          ? `http://localhost:5000/api/teacher/question-bank/${draft.id}`
-          : 'http://localhost:5000/api/teacher/question-bank',
+          ? `/api/teacher/question-bank/${draft.id}`
+          : '/api/teacher/question-bank',
         {
           method: isEditing ? 'PUT' : 'POST',
           headers: {
@@ -115,7 +115,7 @@ export default function QuestionBankPanel({ courseId, mode, onClose, onSelectQue
     try {
       const token = localStorage.getItem('token');
       const response = await fetch(
-        `http://localhost:5000/api/teacher/question-bank/${question.id}`,
+        `/api/teacher/question-bank/${question.id}`,
         { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }
       );
       const payload = await response.json();

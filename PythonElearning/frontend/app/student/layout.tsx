@@ -67,7 +67,7 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
         const token = localStorage.getItem('token');
         if (!token) return;
 
-        const response = await fetch('http://localhost:5000/api/student/dashboard', {
+        const response = await fetch('/api/student/dashboard', {
           headers: {
             Authorization: `Bearer ${token}`,
           },

@@ -23,8 +23,8 @@ import {
   X,
 } from 'lucide-react';
 
-const AUTH_URL = 'http://localhost:5000/api/auth';
-const TEACHER_URL = 'http://localhost:5000/api/teacher';
+const AUTH_URL = '/api/auth';
+const TEACHER_URL = '/api/teacher';
 
 type ApiEnvelope<T> = {
   success?: boolean;

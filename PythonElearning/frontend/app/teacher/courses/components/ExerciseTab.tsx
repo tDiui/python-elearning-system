@@ -41,7 +41,7 @@ export default function ExerciseTab({
     try {
       const token = localStorage.getItem('token');
       const query = courseId > 0 ? `?courseId=${courseId}` : '';
-      const res = await fetch(`http://localhost:5000/api/teacher/exercises${query}`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await fetch(`/api/teacher/exercises${query}`, { headers: { Authorization: `Bearer ${token}` } });
       const data = await res.json();
       if (data.success) setExercises(data.data);
     } catch (err) { console.error(err); } finally { setLoading(false); }
@@ -53,7 +53,7 @@ export default function ExerciseTab({
     
     try {
       const token = localStorage.getItem('token');
-      const res = await fetch(`http://localhost:5000/api/teacher/exercise/${id}`, {
+      const res = await fetch(`/api/teacher/exercise/${id}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${token}` }
       });
@@ -87,7 +87,7 @@ export default function ExerciseTab({
     if (!activeExercise) return;
     try {
       const token = localStorage.getItem('token');
-      await fetch(`http://localhost:5000/api/teacher/exercise/${activeExercise.id}`, {
+      await fetch(`/api/teacher/exercise/${activeExercise.id}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ [field]: value })
       });

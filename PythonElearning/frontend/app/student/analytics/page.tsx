@@ -60,7 +60,7 @@ type ChartPoint = {
   incorrect: number;
 };
 
-const API_BASE_URL = 'http://localhost:5000/api/student';
+const API_BASE_URL = '/api/student';
 const getChartReferenceTime = () => Date.now() + 60 * 1000;
 
 const formatTotalStudyTime = (totalSeconds: number) => {

@@ -42,7 +42,7 @@ export default function EssayGradingPage() {
     try {
       const token = localStorage.getItem('token');
       if (!token) throw new Error('Vui lòng đăng nhập lại.');
-      const response = await fetch('http://localhost:5000/api/teacher/essay-attempts', {
+      const response = await fetch('/api/teacher/essay-attempts', {
         headers: { Authorization: `Bearer ${token}` }
       });
       const payload = await response.json();
@@ -105,7 +105,7 @@ export default function EssayGradingPage() {
     try {
       const token = localStorage.getItem('token');
       if (!token) throw new Error('Vui lòng đăng nhập lại.');
-      const response = await fetch(`http://localhost:5000/api/teacher/essay-attempts/${selectedAttempt.attemptId}/grade`, {
+      const response = await fetch(`/api/teacher/essay-attempts/${selectedAttempt.attemptId}/grade`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',

@@ -20,7 +20,7 @@ import {
   X,
 } from 'lucide-react';
 
-const API_BASE_URL = 'http://localhost:5000/api/student';
+const API_BASE_URL = '/api/student';
 
 type TestCase = {
   input: string;

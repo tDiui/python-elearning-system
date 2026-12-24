@@ -87,7 +87,7 @@ export default function CoursesPage() {
     setLoading(true);
     setCourseError('');
     try {
-      const response = await fetch(`http://localhost:5000/api/student/courses?courseId=${courseId}`, {
+      const response = await fetch(`/api/student/courses?courseId=${courseId}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const payload = await response.json();
@@ -112,7 +112,7 @@ export default function CoursesPage() {
           return;
         }
 
-        const response = await fetch('http://localhost:5000/api/student/courses', {
+        const response = await fetch('/api/student/courses', {
           headers: { 'Authorization': `Bearer ${token}` }
         });
 

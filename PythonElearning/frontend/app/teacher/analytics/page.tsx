@@ -71,7 +71,7 @@ export default function TeacherAnalyticsPage() {
         const query = selectedCourseId
           ? `?courseId=${encodeURIComponent(selectedCourseId)}`
           : '';
-        const response = await fetch(`http://localhost:5000/api/teacher/dashboard${query}`, {
+        const response = await fetch(`/api/teacher/dashboard${query}`, {
           headers: { Authorization: `Bearer ${token}` },
           signal: controller.signal,
         });
